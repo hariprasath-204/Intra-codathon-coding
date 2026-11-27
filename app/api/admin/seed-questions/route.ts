@@ -44,7 +44,7 @@ export async function GET() {
 
     return NextResponse.json({
       success: true,
-      message: "Database successfully synced with 3 tournament rounds and 9 official competition questions.",
+      message: `Database successfully synced: ${rounds.length} tournament rounds and ${questions.length} questions loaded from Firebase Firestore.`,
       roundsCount: rounds.length,
       questionsCount: questions.length,
       rounds: rounds.map((r) => ({ id: r.id, name: r.name, target: r.questionsTarget })),

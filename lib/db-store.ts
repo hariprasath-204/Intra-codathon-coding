@@ -219,26 +219,7 @@ const defaultMasterConfig: MasterEventConfig = {
     maintenanceMode: false,
     maintenanceMessage: "The NATIONAL LEVEL CODATHAN 2k26 Portal is undergoing scheduled server updates. Please stand by.",
   },
-  announcements: [
-    {
-      id: "ann-1",
-      title: "Welcome to NATIONAL LEVEL CODATHAN 2k26",
-      message: "Teams must ensure both members verify identity before entering the examination terminal.",
-      priority: "high",
-      target: "all",
-      published: true,
-      createdAt: Date.now() - 3600000 * 2,
-    },
-    {
-      id: "ann-2",
-      title: "One-PC Rule Active",
-      message: "Logging into another computer is strictly prohibited and will immediately lock the team terminal.",
-      priority: "critical",
-      target: "active",
-      published: true,
-      createdAt: Date.now() - 3600000,
-    },
-  ],
+  announcements: [],
   security: {
     sessionTimeoutMinutes: 240,
     onePcLockStrict: true,
@@ -409,10 +390,9 @@ const defaultMasterConfig: MasterEventConfig = {
   },
 };
 
-// Official competition seed rounds & questions
-export const defaultRounds: Round[] = DEFAULT_ROUNDS;
-export const defaultQuestions: Question[] = DEFAULT_QUESTIONS;
-export const defaultQuestion: Question = DEFAULT_QUESTIONS[0];
+// Official competition rounds & questions (loaded dynamically from Firebase Firestore)
+export const defaultRounds: Round[] = [];
+export const defaultQuestions: Question[] = [];
 
 interface DataStore {
   config: MasterEventConfig;
@@ -432,8 +412,8 @@ const globalForStore = globalThis as unknown as { appStore: DataStore; hasInitia
 export const appStore: DataStore = {
   config: defaultMasterConfig,
   teams: new Map<string, Team>(),
-  rounds: new Map<string, Round>(defaultRounds.map((r) => [r.id, r])),
-  questions: new Map<string, Question>(defaultQuestions.map((q) => [q.id, q])),
+  rounds: new Map<string, Round>(),
+  questions: new Map<string, Question>(),
   drafts: new Map<string, CodeDraft>(),
   submissions: new Map<string, Submission>(),
   testCaseRuns: new Map<string, Submission>(),
@@ -943,9 +923,9 @@ export async function getAllTeamsAsync(): Promise<Team[]> {
 }
 
 // Question helpers (Full CRUD persisted directly in Firebase Firestore)
-export function getActiveQuestion(): Question {
+export function getActiveQuestion(): Question | undefined {
   const published = Array.from(appStore.questions.values()).find((q) => q.published);
-  return published || defaultQuestion;
+  return published || Array.from(appStore.questions.values())[0];
 }
 
 export async function getAllQuestionsAsync(): Promise<Question[]> {
@@ -953,25 +933,12 @@ export async function getAllQuestionsAsync(): Promise<Question[]> {
     try {
       const snap = await getDocs(collection(db, "questions"));
       const fresh = new Map<string, Question>();
-      const officialIds = new Set(defaultQuestions.map((q) => q.id));
       if (snap.size > 0) {
         for (const docSnap of snap.docs) {
           const q = docSnap.data() as Question;
           if (q && q.id) {
-            if (!officialIds.has(q.id)) {
-              // Purge legacy question not part of the 9 official competition questions
-              await deleteDoc(doc(db, "questions", q.id)).catch(() => {});
-            } else {
-              fresh.set(q.id, q);
-            }
+            fresh.set(q.id, q);
           }
-        }
-      }
-      // Ensure all 9 official competition questions exist in Firestore
-      for (const dq of defaultQuestions) {
-        if (!fresh.has(dq.id)) {
-          await setDoc(doc(db, "questions", dq.id), cleanForFirestore(dq), { merge: true });
-          fresh.set(dq.id, dq);
         }
       }
       appStore.questions = fresh;
@@ -982,10 +949,10 @@ export async function getAllQuestionsAsync(): Promise<Question[]> {
   return Array.from(appStore.questions.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 }
 
-export async function getActiveQuestionAsync(): Promise<Question> {
+export async function getActiveQuestionAsync(): Promise<Question | undefined> {
   const all = await getAllQuestionsAsync();
   const published = all.find((q) => q.published);
-  return published || all[0] || defaultQuestion;
+  return published || all[0];
 }
 
 export async function getQuestionByIdAsync(id?: string): Promise<Question | undefined> {
@@ -997,7 +964,7 @@ export async function getQuestionByIdAsync(id?: string): Promise<Question | unde
 export async function getPublishedQuestionsAsync(): Promise<Question[]> {
   const all = await getAllQuestionsAsync();
   const published = all.filter((q) => q.published);
-  return published.length > 0 ? published : [all[0] || defaultQuestion];
+  return published.length > 0 ? published : all;
 }
 
 export async function saveQuestionAsync(q: Question): Promise<void> {
@@ -1035,31 +1002,20 @@ export async function getAllRoundsAsync(): Promise<Round[]> {
     try {
       const snap = await getDocs(collection(db, "rounds"));
       const freshRounds = new Map<string, Round>();
-      const officialRoundIds = new Set(defaultRounds.map((r) => r.id));
       if (snap.size > 0) {
         for (const docSnap of snap.docs) {
           const r = docSnap.data() as Round;
           if (r && r.id) {
-            if (!officialRoundIds.has(r.id)) {
-              // Purge legacy round not in official sequence
-              await deleteDoc(doc(db, "rounds", r.id)).catch(() => {});
-            } else {
-              freshRounds.set(r.id, r);
-            }
+            freshRounds.set(r.id, r);
           }
         }
-      }
-      // Ensure all official default rounds exist with updated target & description
-      for (const dr of defaultRounds) {
-        await setDoc(doc(db, "rounds", dr.id), cleanForFirestore(dr), { merge: true });
-        freshRounds.set(dr.id, { ...(freshRounds.get(dr.id) || {}), ...dr });
       }
       appStore.rounds = freshRounds;
     } catch (e) {
       console.error("Firestore getAllRoundsAsync error:", e);
     }
   }
-  return Array.from(appStore.rounds.values()).sort((a, b) => a.order - b.order);
+  return Array.from(appStore.rounds.values()).sort((a, b) => (a.order || 0) - (b.order || 0));
 }
 
 export async function saveRoundAsync(round: Round): Promise<void> {
@@ -1462,7 +1418,7 @@ export async function reEvaluateSubmissionAsync(
 
   // 4. Default to first question
   if (!question) {
-    question = allQuestions[0] || defaultQuestion;
+    question = allQuestions[0];
   }
 
   const evaluated = await evaluateSubmission(sub, question);

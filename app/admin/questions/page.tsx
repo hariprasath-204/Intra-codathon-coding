@@ -325,6 +325,7 @@ export default function QuestionManagementPage() {
         isHidden: true,
       }));
 
+      const existingQ = editingId ? questions.find((q) => q.id === editingId) : null;
       const payload: Partial<Question> = {
         id: editingId || undefined,
         title: title.trim(),
@@ -344,7 +345,13 @@ export default function QuestionManagementPage() {
         hiddenOutput: cleanedHidden[0]?.expectedOutput || "",
         sampleTestCases: cleanedSample,
         hiddenTestCases: cleanedHidden,
-        published: true,
+        constraints: existingQ?.constraints || ["Time Limit: 2.0s", "Memory Limit: 256MB"],
+        inputFormat: existingQ?.inputFormat || "",
+        outputFormat: existingQ?.outputFormat || "",
+        timeLimitSec: existingQ?.timeLimitSec || 2,
+        memoryLimitMb: existingQ?.memoryLimitMb || 256,
+        createdAt: existingQ?.createdAt || Date.now(),
+        published: existingQ?.published !== undefined ? existingQ.published : true,
       };
 
       const res = await fetch("/api/admin/questions", {

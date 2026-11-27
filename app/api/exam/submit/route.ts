@@ -10,7 +10,6 @@ import {
   getMasterConfigAsync,
   saveSubmissionAsync,
   saveTestCaseRunAsync,
-  defaultQuestion,
 } from "@/lib/db-store";
 import { validateSessionAsync } from "@/lib/session-lock";
 import { generateSubmissionId } from "@/lib/utils";
@@ -183,8 +182,14 @@ export async function POST(req: Request) {
     const resolvedQuestion =
       (targetQId ? allQuestions.find((q) => q.id === targetQId) : null) ||
       (team.activeQuestionId ? allQuestions.find((q) => q.id === team.activeQuestionId) : null) ||
-      allQuestions[0] ||
-      defaultQuestion;
+      allQuestions[0];
+
+    if (!resolvedQuestion) {
+      return NextResponse.json(
+        { success: false, error: "No question available in database for evaluation." },
+        { status: 400 }
+      );
+    }
 
     submission.questionId = resolvedQuestion.id;
     submission.questionTitle = resolvedQuestion.title;
