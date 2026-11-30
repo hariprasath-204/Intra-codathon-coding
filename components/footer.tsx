@@ -19,8 +19,8 @@ export function Footer() {
       .catch(() => {});
   }, []);
 
-  // Hide footer completely on editor/exam coding pages and admin dashboard
-  if (!pathname || pathname.startsWith("/exam") || pathname.startsWith("/admin")) {
+  // Hide footer completely on editor/exam coding pages, admin dashboard, and login page
+  if (!pathname || pathname.startsWith("/exam") || pathname.startsWith("/admin") || pathname.startsWith("/login")) {
     return null;
   }
 
