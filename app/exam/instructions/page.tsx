@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
 import { siteConfig } from "@/config/site";
 import {
   Users,
@@ -116,8 +115,8 @@ export default function InstructionsPage() {
   const [durationMinutes, setDurationMinutes] = useState<number>(120);
   const [isNavigating, setIsNavigating] = useState(false);
   const [isExamGateOpen, setIsExamGateOpen] = useState(true);
-  const [rulesBadge, setRulesBadge] = useState("✦ EXAMINATION DECREES & PROTOCOLS ✦");
-  const [rulesTitle, setRulesTitle] = useState("Competition Rules & Regulations");
+  const [rulesBadge, setRulesBadge] = useState("RULES & PROTOCOLS");
+  const [rulesTitle, setRulesTitle] = useState("Rules & Protocols");
   const [eventName, setEventName] = useState("NATIONAL LEVEL CODATHAN 2k26");
   const [ruleSections, setRuleSections] = useState<RuleSection[]>([]);
 
@@ -200,87 +199,68 @@ export default function InstructionsPage() {
     router.push("/exam");
   };
 
-  return (
-    <div className="py-12 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full space-y-8 bg-transparent text-slate-200">
-      {/* Top Animation Character & Announcement */}
-      <div className="flex flex-col sm:flex-row items-center justify-center gap-6 text-center sm:text-left">
-        <div className="relative w-28 h-36 shrink-0 [animation:candleFloat_6s_ease-in-out_infinite]">
-          <Image
-            src="/hp-assets/hermione-chibi.png"
-            alt="Briefing Guide"
-            fill
-            sizes="112px"
-            priority
-            className="object-contain drop-shadow-[0_0_20px_rgba(255,215,0,0.4)]"
-          />
-        </div>
-        <div className="space-y-1">
-          <div className="ww-category-badge">✦ PRE-EXAMINATION BRIEFING ✦</div>
-          <h2 className="font-cinzel text-xl sm:text-2xl font-bold text-[#ffd700]">
-            Decrees &amp; Code of Honor
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-300 font-sans max-w-md">
-            &ldquo;Books! And cleverness! There are more important things — friendship and bravery. Follow every decree to safeguard your team&apos;s victory.&rdquo;
-          </p>
-        </div>
-      </div>
+  const allRules = ruleSections.length > 0 ? ruleSections : OFFICIAL_CONTEST_RULES;
+  const leftRules = allRules.filter((_, idx) => idx % 2 === 0);
+  const rightRules = allRules.filter((_, idx) => idx % 2 !== 0);
 
-      {/* Header */}
-      <div className="text-center space-y-2 border-t border-[#c5a059]/20 pt-6">
-        <div className="ww-category-badge">
-          <span>{rulesBadge}</span>
+  const renderRuleCard = (section: RuleSection) => {
+    const Icon = section.icon || RULE_ICONS[section.id] || Sparkles;
+    return (
+      <div
+        key={section.id}
+        className="p-6 ww-card space-y-4 border border-[#c5a059]/30 hover:border-[#ffd700]/70 transition-all shadow-lg rounded-xl"
+      >
+        {/* Section Header */}
+        <div className="flex items-center gap-3 pb-3 border-b border-[#c5a059]/25">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#c5a059]/30 to-[#ffd700]/10 border border-[#ffd700]/60 text-[#ffd700] flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(255,215,0,0.25)]">
+            <Icon className="w-4 h-4 text-[#ffd700]" />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="font-cinzel font-bold text-[#ffd700] text-sm tracking-wider">
+              {section.id}.
+            </span>
+            <h3 className="font-cinzel text-base sm:text-lg font-bold text-white tracking-wide">
+              {section.title}
+            </h3>
+          </div>
         </div>
-        <h1 className="text-2xl sm:text-4xl font-cinzel font-extrabold text-[#ffd700] drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">
-          {rulesTitle}
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-300 max-w-2xl mx-auto font-sans leading-relaxed">
-          Please review the official decrees of <strong className="text-[#ffd700]">{eventName}</strong> thoroughly before beginning the {durationMinutes}-minute examination.
-        </p>
-      </div>
 
-      {/* Contest Rules Sections (Dynamically fetched from Firebase Firestore) */}
-      <div className="space-y-6">
-        {(ruleSections.length > 0 ? ruleSections : OFFICIAL_CONTEST_RULES).map((section) => {
-          const Icon = section.icon || RULE_ICONS[section.id] || Sparkles;
-          return (
-            <div
-              key={section.id}
-              className="p-6 ww-card space-y-4 border border-[#c5a059]/30 hover:border-[#ffd700]/70 transition-all shadow-lg"
+        {/* Points */}
+        <ul className="space-y-2.5 pl-1 sm:pl-2">
+          {section.points.map((point, pIdx) => (
+            <li
+              key={pIdx}
+              className="flex items-start gap-3 text-xs sm:text-sm text-slate-200 leading-relaxed font-sans"
             >
-              {/* Section Header */}
-              <div className="flex items-center gap-3 pb-3 border-b border-[#c5a059]/25">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#c5a059]/30 to-[#ffd700]/10 border border-[#ffd700]/60 text-[#ffd700] flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(255,215,0,0.25)]">
-                  <Icon className="w-4 h-4 text-[#ffd700]" />
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-cinzel font-bold text-[#ffd700] text-sm tracking-wider">
-                    {section.id}.
-                  </span>
-                  <h3 className="font-cinzel text-base sm:text-lg font-bold text-white tracking-wide">
-                    {section.title}
-                  </h3>
-                </div>
-              </div>
+              <span className="text-[#ffd700] mt-1 shrink-0 text-xs">✦</span>
+              <span className="flex-1 font-medium">{point}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  };
 
-              {/* Points */}
-              <ul className="space-y-2.5 pl-1 sm:pl-2">
-                {section.points.map((point, pIdx) => (
-                  <li
-                    key={pIdx}
-                    className="flex items-start gap-3 text-xs sm:text-sm text-slate-200 leading-relaxed font-sans"
-                  >
-                    <span className="text-[#ffd700] mt-1 shrink-0 text-xs">✦</span>
-                    <span className="flex-1 font-medium">{point}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          );
-        })}
+  return (
+    <div className="py-12 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full space-y-8 bg-transparent text-slate-200">
+      {/* Header */}
+      <div className="text-center space-y-2 pt-2">
+        <div className="ww-category-badge">
+          <span>RULES &amp; PROTOCOLS</span>
+        </div>
+        <h1 className="text-2xl sm:text-4xl font-cinzel font-extrabold text-[#ffd700] drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)] tracking-wide">
+          Rules &amp; Protocols
+        </h1>
+      </div>
+
+      {/* Contest Rules Sections (Split in Left and Right Side Design) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+        <div className="space-y-6">{leftRules.map(renderRuleCard)}</div>
+        <div className="space-y-6">{rightRules.map(renderRuleCard)}</div>
       </div>
 
       {/* Acknowledgment Agreement */}
-      <div className="ww-card p-6 sm:p-8 space-y-5">
+      <div className="ww-card p-6 sm:p-8 space-y-5 rounded-xl border border-[#c5a059]/30">
         <label
           onClick={() => setAcknowledged(!acknowledged)}
           className="flex items-start gap-3 cursor-pointer select-none"
@@ -292,8 +272,8 @@ export default function InstructionsPage() {
               <Square className="w-5 h-5 text-slate-500" />
             )}
           </div>
-          <span className="text-xs sm:text-sm text-slate-200 leading-relaxed font-sans">
-            Both registered team members have read, understood, and solemnly agree to adhere to all the rules of <strong className="text-[#ffd700]">{siteConfig.name}</strong>. We confirm that we are using only this designated computer and understand that violations will lead to instant disqualification.
+          <span className="text-xs sm:text-sm text-slate-200 leading-relaxed font-sans font-medium">
+            Both team members agree to follow all rules of <strong className="text-[#ffd700]">NATIONAL LEVEL CODATHAN 2k26</strong>.
           </span>
         </label>
 
