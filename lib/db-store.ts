@@ -298,8 +298,8 @@ const defaultMasterConfig: MasterEventConfig = {
     ],
 
     // Rules & Decree Defaults
-    rulesBadge: "CODE OF CONDUCT & PROTOCOLS",
-    rulesTitle: "Championship Rules & Protocols",
+    rulesBadge: "✦ CODING EXAMINATION DECREES ✦",
+    rulesTitle: "Rules & Protocols",
     decreeTitle: "Decree of Examination Integrity",
     decreeSubtitle: "AYYA NADAR JANAKI AMMAL COLLEGE • SIVAKASI",
     rulesList: [
@@ -608,6 +608,21 @@ export async function getMasterConfigAsync(): Promise<MasterEventConfig> {
     }
     if (appStore.config.general.ctaTitle) {
       appStore.config.general.ctaTitle = normalizeNl(appStore.config.general.ctaTitle);
+    }
+    if (
+      !appStore.config.general.rulesBadge ||
+      appStore.config.general.rulesBadge.includes("CODE OF CONDUCT") ||
+      appStore.config.general.rulesBadge === "RULES & PROTOCOLS"
+    ) {
+      appStore.config.general.rulesBadge = "✦ CODING EXAMINATION DECREES ✦";
+      appStore.config.general.rulesTitle = "Rules & Protocols";
+      if (db) {
+        setDoc(
+          doc(db, "config", "master"),
+          { general: { rulesBadge: "✦ CODING EXAMINATION DECREES ✦", rulesTitle: "Rules & Protocols" } },
+          { merge: true }
+        ).catch(() => {});
+      }
     }
   }
   if (appStore.config.event?.name) {

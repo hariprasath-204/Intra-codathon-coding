@@ -114,7 +114,7 @@ export default function InstructionsPage() {
   const [durationMinutes, setDurationMinutes] = useState<number>(120);
   const [isNavigating, setIsNavigating] = useState(false);
   const [isExamGateOpen, setIsExamGateOpen] = useState(true);
-  const [rulesBadge, setRulesBadge] = useState("RULES & PROTOCOLS");
+  const [rulesBadge, setRulesBadge] = useState("✦ CODING EXAMINATION DECREES ✦");
   const [rulesTitle, setRulesTitle] = useState("Rules & Protocols");
   const [eventName, setEventName] = useState("NATIONAL LEVEL CODATHAN 2k26");
   const [ruleSections, setRuleSections] = useState<RuleSection[]>([]);
@@ -205,10 +205,10 @@ export default function InstructionsPage() {
       {/* Header */}
       <div className="text-center space-y-2 pt-2">
         <div className="ww-category-badge">
-          <span>RULES &amp; PROTOCOLS</span>
+          <span>{rulesBadge || "✦ CODING EXAMINATION DECREES ✦"}</span>
         </div>
         <h1 className="text-2xl sm:text-4xl font-cinzel font-extrabold text-[#ffd700] drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)] tracking-wide uppercase">
-          Rules &amp; Protocols
+          {rulesTitle || "Rules & Protocols"}
         </h1>
       </div>
 
