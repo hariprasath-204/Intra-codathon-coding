@@ -114,8 +114,8 @@ export default function InstructionsPage() {
   const [durationMinutes, setDurationMinutes] = useState<number>(120);
   const [isNavigating, setIsNavigating] = useState(false);
   const [isExamGateOpen, setIsExamGateOpen] = useState(true);
-  const [rulesBadge, setRulesBadge] = useState("✦ CODING EXAMINATION DECREES ✦");
-  const [rulesTitle, setRulesTitle] = useState("Coding Examination Decrees");
+  const [rulesBadge, setRulesBadge] = useState("RULES & PROTOCOLS");
+  const [rulesTitle, setRulesTitle] = useState("Rules & Protocols");
   const [eventName, setEventName] = useState("NATIONAL LEVEL CODATHAN 2k26");
   const [ruleSections, setRuleSections] = useState<RuleSection[]>([]);
 
@@ -201,78 +201,53 @@ export default function InstructionsPage() {
   const allRules = ruleSections.length > 0 ? ruleSections : OFFICIAL_CONTEST_RULES;
 
   return (
-    <div className="py-12 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto w-full space-y-8 bg-transparent text-slate-200">
+    <div className="py-12 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full space-y-8 bg-transparent text-slate-200">
       {/* Header */}
       <div className="text-center space-y-2 pt-2">
         <div className="ww-category-badge">
-          <span>✦ CODING EXAMINATION DECREES ✦</span>
+          <span>RULES &amp; PROTOCOLS</span>
         </div>
-        <h1 className="text-2xl sm:text-4xl font-cinzel font-extrabold text-[#ffd700] drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)] tracking-wide">
-          Coding Examination Decrees
+        <h1 className="text-2xl sm:text-4xl font-cinzel font-extrabold text-[#ffd700] drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)] tracking-wide uppercase">
+          Rules &amp; Protocols
         </h1>
       </div>
 
-      {/* Contest Rules Table Format */}
-      <div className="ww-card rounded-xl border border-[#c5a059]/35 overflow-hidden shadow-2xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-[#0f121d] border-b border-[#c5a059]/30 text-[#ffd700] font-cinzel text-xs sm:text-sm tracking-wider uppercase">
-                <th className="py-4 px-3 sm:px-5 w-14 sm:w-16 text-center">#</th>
-                <th className="py-4 px-3 sm:px-5 w-44 sm:w-56">Rule Category</th>
-                <th className="py-4 px-3 sm:px-5">Official Regulations &amp; Instructions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#c5a059]/15 text-xs sm:text-sm">
-              {allRules.map((section, idx) => {
-                const Icon = section.icon || RULE_ICONS[section.id] || Sparkles;
-                const isEven = idx % 2 === 0;
-                return (
-                  <tr
-                    key={section.id}
-                    className={`transition-colors hover:bg-[#ffd700]/5 ${
-                      isEven ? "bg-[#0c0f1b]/70" : "bg-[#070912]/70"
-                    }`}
-                  >
-                    {/* S.No */}
-                    <td className="py-4 px-3 sm:px-5 text-center font-cinzel font-bold text-[#ffd700] align-top text-sm sm:text-base">
-                      {section.id}
-                    </td>
+      {/* Contest Rules 2-Column Grid (Like Reference Design) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {allRules.map((section) => {
+          const Icon = section.icon || RULE_ICONS[section.id] || Sparkles;
+          return (
+            <div
+              key={section.id}
+              className="p-6 rounded-xl bg-[#0b0e17]/80 border border-[#c5a059]/35 hover:border-[#ffd700]/70 transition-all shadow-lg flex flex-col justify-between h-full space-y-4"
+            >
+              <div>
+                {/* Header with Icon and Title */}
+                <div className="flex items-center gap-3 pb-3 border-b border-[#c5a059]/20">
+                  <div className="w-8 h-8 rounded-lg bg-black/40 border border-[#c5a059]/40 text-[#ffd700] flex items-center justify-center shrink-0 shadow-sm">
+                    <Icon className="w-4 h-4 text-[#ffd700]" />
+                  </div>
+                  <h3 className="font-cinzel text-sm sm:text-base font-bold text-[#ffd700] tracking-wider uppercase">
+                    {section.id}. {section.title}
+                  </h3>
+                </div>
 
-                    {/* Category Title + Icon */}
-                    <td className="py-4 px-3 sm:px-5 align-top">
-                      <div className="flex items-start gap-2.5">
-                        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#c5a059]/25 to-[#ffd700]/10 border border-[#ffd700]/40 text-[#ffd700] flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
-                          <Icon className="w-3.5 h-3.5 text-[#ffd700]" />
-                        </div>
-                        <span className="font-cinzel font-bold text-white tracking-wide text-xs sm:text-sm pt-0.5">
-                          {section.title}
-                        </span>
-                      </div>
-                    </td>
-
-                    {/* Points / Guidelines */}
-                    <td className="py-4 px-3 sm:px-5 align-top">
-                      <ul className="space-y-2">
-                        {section.points.map((point, pIdx) => (
-                          <li
-                            key={pIdx}
-                            className="flex items-start gap-2.5 text-slate-200 leading-relaxed font-sans"
-                          >
-                            <span className="text-[#ffd700] mt-1 shrink-0 text-xs">✦</span>
-                            <span className="font-medium text-xs sm:text-[13px] text-slate-200">
-                              {point}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                {/* Points */}
+                <ul className="space-y-3 pt-3">
+                  {section.points.map((point, pIdx) => (
+                    <li
+                      key={pIdx}
+                      className="flex items-start gap-3 text-xs sm:text-sm text-slate-200 leading-relaxed font-sans"
+                    >
+                      <span className="text-[#ffd700] mt-0.5 shrink-0 text-xs">✦</span>
+                      <span className="font-medium text-slate-300">{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {/* Acknowledgment Agreement */}
