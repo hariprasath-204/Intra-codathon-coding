@@ -200,8 +200,15 @@ export function MonacoEditor({
               lineNumbers: "on",
               renderLineHighlight: "all",
             }}
-            onMount={(editor) => {
+            onMount={(editor, monaco) => {
               try {
+                // Explicitly disable Ctrl+S inside Monaco: Manual save works only by clicking Save button
+                if (monaco?.KeyMod && monaco?.KeyCode) {
+                  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+                    // Intentionally disabled. Manual save only works via the Save button.
+                  });
+                }
+
                 editor.onDidPaste((e: any) => {
                   const model = editor.getModel();
                   if (model && e.range && onPasteCode) {
@@ -222,6 +229,12 @@ export function MonacoEditor({
           <textarea
             value={sourceCode}
             onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            }}
             onPaste={(e) => {
               const text = e.clipboardData?.getData("text");
               if (text && onPasteCode) onPasteCode(text);

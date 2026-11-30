@@ -524,6 +524,21 @@ export default function ExamPage() {
     };
   }, [teamId, sessionToken, stage, handleProctorViolation]);
 
+  // Block Ctrl+S / Cmd+S globally so manual save ONLY works via clicking the Save button
+  useEffect(() => {
+    const blockCtrlS = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S" || e.code === "KeyS")) {
+        e.preventDefault();
+        e.stopPropagation();
+        return false;
+      }
+    };
+    window.addEventListener("keydown", blockCtrlS, true);
+    return () => {
+      window.removeEventListener("keydown", blockCtrlS, true);
+    };
+  }, []);
+
   // Real-time Proctoring: Code Copy-Paste Detection
   const handlePasteCode = useCallback(
     (pastedText: string) => {
@@ -548,10 +563,16 @@ export default function ExamPage() {
     [teamId, sessionToken]
   );
 
-  // 2. Manual Save Code Draft
+  // 2. Manual Save Code Draft (Triggered ONLY when user clicks the Save button)
   const handleManualSaveCode = useCallback(
     async (showNotification = false): Promise<boolean> => {
       if (!teamId || !sessionToken) return false;
+      const tId = teamId || sessionStorage.getItem("codathan_team_id") || "";
+      const qId = activeQuestionId || question?.id || "";
+      if (qId && sourceCode) {
+        saveCodeToLocal(tId, qId, language, sourceCode);
+      }
+
       setAutosaveStatus("saving");
 
       try {
@@ -586,7 +607,7 @@ export default function ExamPage() {
         return false;
       }
     },
-    [teamId, sessionToken, activeQuestionId, language, sourceCode]
+    [teamId, sessionToken, activeQuestionId, language, sourceCode, question, saveCodeToLocal]
   );
 
   const DEFAULT_STARTER_CODES: Record<"cpp" | "java", string> = {
@@ -643,31 +664,6 @@ public class Main {
     if (qId) {
       saveCodeToLocal(tId, qId, language, newCode);
     }
-
-    // Debounced autosave to server
-    if (autosaveTimeoutRef.current) {
-      clearTimeout(autosaveTimeoutRef.current);
-    }
-    autosaveTimeoutRef.current = setTimeout(() => {
-      if (tId && sessionToken && qId && newCode.trim().length > 0) {
-        fetch("/api/exam/autosave", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            teamId: tId,
-            token: sessionToken,
-            questionId: qId,
-            language,
-            sourceCode: newCode,
-          }),
-        })
-          .then((r) => r.json())
-          .then((d) => {
-            if (d.success) setAutosaveStatus("saved");
-          })
-          .catch(() => {});
-      }
-    }, 2000);
   };
 
   const handleLanguageChange = (newLang: "cpp" | "java") => {
@@ -1276,6 +1272,25 @@ public class Main {
     });
 
     try {
+      // 1. Autosave latest code on time expiry
+      const tId = teamId || sessionStorage.getItem("codathan_team_id") || "";
+      if (activeQuestionId && sourceCode) {
+        saveCodeToLocal(tId, activeQuestionId, language, sourceCode);
+      }
+      await fetch("/api/exam/autosave", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teamId,
+          token: sessionToken,
+          questionId: activeQuestionId,
+          language,
+          sourceCode,
+        }),
+      }).catch(() => {});
+      setAutosaveStatus("saved");
+
+      // 2. Submit final code
       const leader = teamData?.members?.find((m: any) => m.isLeader) || teamData?.members?.[0];
       await fetch("/api/exam/submit", {
         method: "POST",
