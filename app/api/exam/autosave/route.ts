@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { saveCodeDraft, getCodeDraft } from "@/lib/db-store";
+import { saveCodeDraft, getCodeDraft, getCodeDraftAsync } from "@/lib/db-store";
 import { validateSession } from "@/lib/session-lock";
 
 export async function POST(req: Request) {
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const existing = getCodeDraft(teamId, questionId);
+    const existing = getCodeDraft(teamId, questionId, language);
     const newVersion = existing ? existing.version + 1 : (clientVersion || 1);
 
     saveCodeDraft({
@@ -47,5 +47,33 @@ export async function POST(req: Request) {
       { success: false, error: err.message || "Autosave failed." },
       { status: 500 }
     );
+  }
+}
+
+export async function GET(req: Request) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const teamId = searchParams.get("teamId");
+    const questionId = searchParams.get("questionId") || undefined;
+    const language = searchParams.get("language") || undefined;
+
+    if (!teamId) {
+      return NextResponse.json({ success: false, error: "teamId required" }, { status: 400 });
+    }
+
+    const draft = await getCodeDraftAsync(teamId, questionId, language);
+    const cppDraft = await getCodeDraftAsync(teamId, questionId, "cpp");
+    const javaDraft = await getCodeDraftAsync(teamId, questionId, "java");
+
+    return NextResponse.json({
+      success: true,
+      draft: draft || null,
+      drafts: {
+        cpp: cppDraft?.sourceCode || null,
+        java: javaDraft?.sourceCode || null,
+      },
+    });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }

@@ -4,6 +4,7 @@ import {
   getTeamAsync,
   getTeamTabSwitchCount,
   getTeamCopyPasteCount,
+  getAllAnnouncementsAsync,
 } from "@/lib/db-store";
 import { Announcement } from "@/types";
 
@@ -33,7 +34,7 @@ export async function GET(req: Request) {
 
     let teamExamStatus = null;
     let teamAnnouncements: Announcement[] = [];
-    const allAnnouncements: Announcement[] = config.announcements || [];
+    const allAnnouncements: Announcement[] = await getAllAnnouncementsAsync();
 
     if (teamId) {
       const team = await getTeamAsync(teamId);

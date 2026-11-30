@@ -1042,56 +1042,199 @@ export async function deleteRoundAsync(id: string): Promise<void> {
   }
 }
 
-// Code Drafts (Autosave to Firebase Firestore per Question)
-const getDraftKey = (teamId: string, questionId?: string) =>
-  questionId ? `${teamId}_${questionId}` : teamId;
+// Announcements / Notifications helpers (Full CRUD persisted directly in Firebase Firestore)
+export async function getAllAnnouncementsAsync(): Promise<Announcement[]> {
+  const announcementsMap = new Map<string, Announcement>();
+
+  if (db) {
+    try {
+      // 1. Fetch from dedicated 'announcements' Firestore collection
+      const snap = await getDocs(collection(db, "announcements"));
+      if (snap.size > 0) {
+        for (const docSnap of snap.docs) {
+          const ann = docSnap.data() as Announcement;
+          if (ann && (ann.id || docSnap.id)) {
+            const finalId = ann.id || docSnap.id;
+            announcementsMap.set(finalId, { ...ann, id: finalId });
+          }
+        }
+      }
+    } catch (e) {
+      console.error("Firestore getAllAnnouncementsAsync error:", e);
+    }
+  }
+
+  // 2. Also check config/master in Firestore or in-memory config for any announcements
+  const config = await getMasterConfigAsync();
+  const configAnnouncements = Array.isArray(config.announcements) ? config.announcements : [];
+  for (const ann of configAnnouncements) {
+    if (ann && ann.id && !announcementsMap.has(ann.id)) {
+      announcementsMap.set(ann.id, ann);
+    }
+  }
+
+  // Sync back to appStore.config.announcements
+  const list = Array.from(announcementsMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  appStore.config.announcements = list;
+  return list;
+}
+
+export async function saveAnnouncementAsync(ann: Announcement): Promise<void> {
+  const annId = ann.id || `ann-${Date.now()}`;
+  const cleaned = cleanForFirestore({ ...ann, id: annId });
+
+  // 1. Save directly to dedicated 'announcements' Firestore collection
+  if (db) {
+    try {
+      await setDoc(doc(db, "announcements", annId), cleaned, { merge: true });
+    } catch (err) {
+      console.error("Failed to save announcement in Firestore collection:", err);
+    }
+  }
+
+  // 2. Update in-memory appStore
+  const current = Array.isArray(appStore.config.announcements) ? appStore.config.announcements : [];
+  const idx = current.findIndex((a) => a.id === annId);
+  if (idx >= 0) {
+    current[idx] = { ...current[idx], ...ann, id: annId };
+  } else {
+    current.unshift({ ...ann, id: annId });
+  }
+  appStore.config.announcements = current;
+
+  // 3. Sync to config/master in Firestore
+  if (db) {
+    try {
+      await setDoc(doc(db, "config", "master"), cleanForFirestore(appStore.config), { merge: true });
+    } catch (err) {
+      console.error("Failed to sync announcements to config/master:", err);
+    }
+  }
+}
+
+export async function deleteAnnouncementAsync(id: string): Promise<void> {
+  // 1. Delete from dedicated 'announcements' Firestore collection
+  if (db) {
+    try {
+      await deleteDoc(doc(db, "announcements", id));
+    } catch (err) {
+      console.error("Failed to delete announcement from Firestore collection:", err);
+    }
+  }
+
+  // 2. Update in-memory appStore
+  const current = Array.isArray(appStore.config.announcements) ? appStore.config.announcements : [];
+  appStore.config.announcements = current.filter((a) => a.id !== id);
+
+  // 3. Sync to config/master in Firestore
+  if (db) {
+    try {
+      await setDoc(doc(db, "config", "master"), cleanForFirestore(appStore.config), { merge: true });
+    } catch (err) {
+      console.error("Failed to sync deleted announcement to config/master:", err);
+    }
+  }
+}
+
+// Code Drafts (Autosave to Firebase Firestore per Question and Language)
+const getDraftKey = (teamId: string, questionId?: string, language?: string) =>
+  questionId
+    ? language
+      ? `${teamId}_${questionId}_${language}`
+      : `${teamId}_${questionId}`
+    : teamId;
 
 export function saveCodeDraft(draft: CodeDraft): void {
-  const key = getDraftKey(draft.teamId, draft.questionId);
-  appStore.drafts.set(key, draft);
-  appStore.drafts.set(draft.teamId, draft); // backward compatibility
+  const langKey = getDraftKey(draft.teamId, draft.questionId, draft.language);
+  const genericKey = getDraftKey(draft.teamId, draft.questionId);
 
-  // Persist code draft to Firebase Firestore
+  // 1. Save language-specific draft in-memory
+  appStore.drafts.set(langKey, draft);
+  // 2. Save generic question draft in-memory
+  appStore.drafts.set(genericKey, draft);
+  // 3. Save team-level draft for backward compatibility
+  appStore.drafts.set(draft.teamId, draft);
+
+  // Persist code draft to Firebase Firestore under both specific lang and generic keys
   if (db) {
-    setDoc(doc(db, "drafts", key), cleanForFirestore(draft), { merge: true }).catch((err) =>
-      console.error("Failed to save draft to Firestore:", err)
+    const cleaned = cleanForFirestore(draft);
+    setDoc(doc(db, "drafts", langKey), cleaned, { merge: true }).catch((err) =>
+      console.error("Failed to save lang draft to Firestore:", err)
+    );
+    setDoc(doc(db, "drafts", genericKey), cleaned, { merge: true }).catch((err) =>
+      console.error("Failed to save generic draft to Firestore:", err)
     );
   }
 }
 
-export function getCodeDraft(teamId: string, questionId?: string): CodeDraft | undefined {
-  const key = getDraftKey(teamId, questionId);
-  if (db && !appStore.drafts.has(key)) {
-    getDoc(doc(db, "drafts", key))
+export function getCodeDraft(teamId: string, questionId?: string, language?: string): CodeDraft | undefined {
+  if (language && questionId) {
+    const langKey = getDraftKey(teamId, questionId, language);
+    const langDraft = appStore.drafts.get(langKey);
+    if (langDraft) return langDraft;
+  }
+
+  const genericKey = getDraftKey(teamId, questionId);
+  if (db && !appStore.drafts.has(genericKey)) {
+    getDoc(doc(db, "drafts", genericKey))
       .then((snap) => {
         if (snap.exists()) {
-          appStore.drafts.set(key, snap.data() as CodeDraft);
+          appStore.drafts.set(genericKey, snap.data() as CodeDraft);
         }
       })
       .catch(() => {});
   }
-  const draft = appStore.drafts.get(key);
-  if (draft) return draft;
+  const genericDraft = appStore.drafts.get(genericKey);
+  if (genericDraft) {
+    if (!language || genericDraft.language === language) {
+      return genericDraft;
+    }
+  }
+
   if (!questionId) return appStore.drafts.get(teamId);
   return undefined;
 }
 
-export async function getCodeDraftAsync(teamId: string, questionId?: string): Promise<CodeDraft | undefined> {
-  const key = getDraftKey(teamId, questionId);
+export async function getCodeDraftAsync(teamId: string, questionId?: string, language?: string): Promise<CodeDraft | undefined> {
+  if (language && questionId) {
+    const langKey = getDraftKey(teamId, questionId, language);
+    if (db) {
+      try {
+        const snap = await getDoc(doc(db, "drafts", langKey));
+        if (snap.exists()) {
+          const draft = snap.data() as CodeDraft;
+          appStore.drafts.set(langKey, draft);
+          return draft;
+        }
+      } catch (e) {
+        console.error("Firestore getCodeDraftAsync error for langKey:", e);
+      }
+    }
+    const memLangDraft = appStore.drafts.get(langKey);
+    if (memLangDraft) return memLangDraft;
+  }
+
+  const genericKey = getDraftKey(teamId, questionId);
   if (db) {
     try {
-      const snap = await getDoc(doc(db, "drafts", key));
+      const snap = await getDoc(doc(db, "drafts", genericKey));
       if (snap.exists()) {
         const draft = snap.data() as CodeDraft;
-        appStore.drafts.set(key, draft);
-        return draft;
+        appStore.drafts.set(genericKey, draft);
+        if (!language || draft.language === language) {
+          return draft;
+        }
       }
     } catch (e) {
       console.error("Firestore getCodeDraftAsync error:", e);
     }
   }
-  const draft = appStore.drafts.get(key);
-  if (draft) return draft;
+  const genericDraft = appStore.drafts.get(genericKey);
+  if (genericDraft) {
+    if (!language || genericDraft.language === language) {
+      return genericDraft;
+    }
+  }
   if (!questionId) return appStore.drafts.get(teamId);
   return undefined;
 }

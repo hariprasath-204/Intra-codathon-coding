@@ -19,6 +19,9 @@ import {
   Eye,
   Info,
   Terminal,
+  Pencil,
+  RefreshCw,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Announcement } from "@/types";
@@ -42,33 +45,48 @@ interface RegistrationTeam {
 export default function NotificationManagementPage() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState<string>("");
   const [newMessage, setNewMessage] = useState<string>("");
   const [newPriority, setNewPriority] = useState<"low" | "medium" | "high" | "critical">("critical");
-  const [newTarget, setNewTarget] = useState<"all" | "approved" | "active" | "tab_switched" | "copy_paste" | "specific">("tab_switched");
+  const [newTarget, setNewTarget] = useState<"all" | "approved" | "active" | "tab_switched" | "copy_paste" | "specific">("all");
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   const [teams, setTeams] = useState<RegistrationTeam[]>([]);
   const [proctorStats, setProctorStats] = useState<ProctorTeamStat[]>([]);
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
+  const [successMessage, setSuccessMessage] = useState<string>("");
   const [isBroadcasting, setIsBroadcasting] = useState<boolean>(false);
 
-  // Helper to ensure announcements is always an array
-  const normalizeAnnouncements = (raw: any): Announcement[] => {
-    if (Array.isArray(raw)) return raw;
-    if (raw && typeof raw === "object") return Object.values(raw);
-    return [];
+  // Fetch announcements directly from Firebase API
+  const fetchAnnouncements = async () => {
+    try {
+      const res = await fetch("/api/admin/notifications");
+      const data = await res.json();
+      if (data.success && Array.isArray(data.announcements)) {
+        setAnnouncements(data.announcements);
+      }
+    } catch (err) {
+      console.error("Failed to load announcements from Firebase:", err);
+    }
+  };
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    await fetchAnnouncements();
+    setIsRefreshing(false);
   };
 
   // Fetch announcements, teams, and proctoring logs
   useEffect(() => {
     Promise.all([
-      fetch("/api/config").then((r) => r.json()),
+      fetch("/api/admin/notifications").then((r) => r.json()).catch(() => ({ announcements: [] })),
       fetch("/api/admin/registrations").then((r) => r.json()).catch(() => ({ teams: [] })),
       fetch("/api/admin/proctor").then((r) => r.json()).catch(() => ({ teamStats: [] })),
     ])
-      .then(([configData, regData, procData]) => {
-        if (configData.success && configData.config) {
-          setAnnouncements(normalizeAnnouncements(configData.config.announcements));
+      .then(([annData, regData, procData]) => {
+        if (annData.success && Array.isArray(annData.announcements)) {
+          setAnnouncements(annData.announcements);
         }
         if (regData.teams && Array.isArray(regData.teams)) {
           setTeams(regData.teams);
@@ -82,19 +100,6 @@ export default function NotificationManagementPage() {
       })
       .finally(() => setIsLoading(false));
   }, []);
-
-  // Quick Preset Templates
-  const applyPreset = (preset: {
-    title: string;
-    message: string;
-    target: "all" | "approved" | "active" | "tab_switched" | "copy_paste" | "specific";
-    priority: "low" | "medium" | "high" | "critical";
-  }) => {
-    setNewTitle(preset.title);
-    setNewMessage(preset.message);
-    setNewTarget(preset.target);
-    setNewPriority(preset.priority);
-  };
 
   // Tab switch violators count
   const tabSwitchedTeams = proctorStats.filter((t) => t.tabSwitchCount > 0);
@@ -122,6 +127,26 @@ export default function NotificationManagementPage() {
     }
   };
 
+  const resetForm = () => {
+    setEditingId(null);
+    setNewTitle("");
+    setNewMessage("");
+    setNewPriority("critical");
+    setNewTarget("all");
+  };
+
+  const handleEdit = (ann: Announcement) => {
+    setEditingId(ann.id);
+    setNewTitle(ann.title);
+    setNewMessage(ann.message);
+    setNewPriority(ann.priority);
+    setNewTarget(ann.target);
+    if (ann.targetTeamId) {
+      setSelectedTeamId(ann.targetTeamId);
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const handleBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newMessage.trim()) return;
@@ -129,8 +154,8 @@ export default function NotificationManagementPage() {
     setIsBroadcasting(true);
     const selectedTeamObj = teams.find((t) => t.id === selectedTeamId);
 
-    const newAnn: Announcement = {
-      id: `ann-${Date.now()}`,
+    const payload: Partial<Announcement> = {
+      id: editingId || `ann-${Date.now()}`,
       title: newTitle.trim(),
       message: newMessage.trim(),
       priority: newPriority,
@@ -138,60 +163,50 @@ export default function NotificationManagementPage() {
       targetTeamId: newTarget === "specific" ? selectedTeamId : undefined,
       targetTeamName: newTarget === "specific" && selectedTeamObj ? selectedTeamObj.teamName : undefined,
       published: true,
-      createdAt: Date.now(),
+      createdAt: editingId ? (announcements.find((a) => a.id === editingId)?.createdAt || Date.now()) : Date.now(),
     };
 
-    const currentList = Array.isArray(announcements) ? announcements : [];
-    const updated = [newAnn, ...currentList];
-
     try {
-      const res = await fetch("/api/config", {
+      const res = await fetch("/api/admin/notifications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          section: "announcements",
-          data: updated,
-          reason: `Broadcasted toast announcement "${newAnn.title}" to target "${newAnn.target}"`,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
-      if (data.success && data.config) {
-        setAnnouncements(normalizeAnnouncements(data.config.announcements));
-        setNewTitle("");
-        setNewMessage("");
+      if (data.success && Array.isArray(data.announcements)) {
+        setAnnouncements(data.announcements);
+        setSuccessMessage(editingId ? "Announcement updated successfully in Firebase!" : "Toast announcement broadcasted successfully to Firebase!");
         setSaveSuccess(true);
+        resetForm();
         setTimeout(() => setSaveSuccess(false), 4000);
+      } else {
+        alert(data.error || "Failed to save announcement in Firebase.");
       }
     } catch (e) {
-      alert("Failed to broadcast announcement.");
+      alert("Failed to broadcast announcement to Firebase.");
     } finally {
       setIsBroadcasting(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    const currentList = Array.isArray(announcements) ? announcements : [];
-    const updated = currentList.filter((a) => a.id !== id);
-    // Optimistic UI update immediately
-    setAnnouncements(updated);
-
+    if (!confirm("Are you sure you want to revoke and delete this notification from Firebase?")) return;
     try {
-      const res = await fetch("/api/config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          section: "announcements",
-          data: updated,
-          reason: `Revoked announcement ID ${id}`,
-        }),
+      const res = await fetch(`/api/admin/notifications?id=${id}`, {
+        method: "DELETE",
       });
       const data = await res.json();
-      if (data.success && data.config) {
-        setAnnouncements(normalizeAnnouncements(data.config.announcements));
+      if (data.success && Array.isArray(data.announcements)) {
+        setAnnouncements(data.announcements);
+        if (editingId === id) resetForm();
+        setSuccessMessage("Notification revoked and deleted from Firebase.");
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 3000);
+      } else {
+        alert(data.error || "Failed to delete announcement.");
       }
     } catch (e) {
-      alert("Failed to delete announcement.");
-      setAnnouncements(currentList);
+      alert("Failed to delete announcement from Firebase.");
     }
   };
 
@@ -262,178 +277,11 @@ export default function NotificationManagementPage() {
         <div className="p-4 rounded-xl bg-emerald-950/70 border border-emerald-600 text-emerald-200 text-xs flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
           <div>
-            <div className="font-bold text-emerald-300">Toast Dispatched Successfully!</div>
+            <div className="font-bold text-emerald-300">{successMessage || "Toast Dispatched Successfully!"}</div>
             <div>Contestant terminals matching the target audience will display the floating alert toast immediately on their next status poll.</div>
           </div>
         </div>
       )}
-
-      {/* Rapid Proctor Message Presets */}
-      <div className="p-5 rounded-2xl bg-[#0c0e15] border border-[#c5a059]/30 space-y-3">
-        <div className="flex items-center gap-2 text-xs font-cinzel font-bold text-[#ffd700] uppercase tracking-wider">
-          <Sparkles className="w-4 h-4 text-[#ffd700]" /> 1-Click Quick Proctor Presets
-        </div>
-        <p className="text-[11px] text-slate-400">
-          Click any preset below to instantly populate the broadcast headline, message, target audience, and priority:
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
-          <button
-            type="button"
-            onClick={() =>
-              applyPreset({
-                title: "⚠️ PROCTOR ALERT: Tab-Switch Violation Detected!",
-                message:
-                  "Our automated proctoring engine detected navigation away from your examination window. Tab switching is strictly prohibited. Continued violations will freeze your terminal and trigger immediate disqualification.",
-                target: "tab_switched",
-                priority: "critical",
-              })
-            }
-            className="p-3 rounded-xl bg-rose-950/30 border border-rose-500/40 hover:border-rose-400 text-left transition-all hover:bg-rose-950/50 group"
-          >
-            <div className="flex items-center justify-between font-bold text-rose-300 text-xs mb-1">
-              <span className="flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5 text-rose-400" /> Tab-Switch Warning
-              </span>
-              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">
-                Critical
-              </span>
-            </div>
-            <div className="text-[11px] text-rose-200/80 line-clamp-2">
-              Automated warning sent only to teams with recorded tab-switches.
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              applyPreset({
-                title: "⚠️ INTEGRITY NOTICE: External Paste Detected!",
-                message:
-                  "External clipboard pasting has been logged. Codathon rules require all code to be authored inside this IDE. Any plagiarized code will result in automatic score nullification.",
-                target: "copy_paste",
-                priority: "high",
-              })
-            }
-            className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 hover:border-amber-400 text-left transition-all hover:bg-amber-950/50 group"
-          >
-            <div className="flex items-center justify-between font-bold text-amber-300 text-xs mb-1">
-              <span className="flex items-center gap-1.5">
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-400" /> External Paste Alert
-              </span>
-              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                High
-              </span>
-            </div>
-            <div className="text-[11px] text-amber-200/80 line-clamp-2">
-              Alerts teams that pasted code from outside into the editor.
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              applyPreset({
-                title: "⏳ Proctor Notice: 15 Minutes Remaining",
-                message:
-                  "Attention contestants: Exactly 15 minutes remain in the examination. Ensure your solutions are thoroughly compiled, test cases pass, and the final solution is submitted before time runs out.",
-                target: "active",
-                priority: "high",
-              })
-            }
-            className="p-3 rounded-xl bg-[#c5a059]/15 border border-[#c5a059]/40 hover:border-[#ffd700] text-left transition-all hover:bg-[#c5a059]/25 group"
-          >
-            <div className="flex items-center justify-between font-bold text-[#ffd700] text-xs mb-1">
-              <span className="flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-[#ffd700]" /> 15-Minute Countdown
-              </span>
-              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[#c5a059]/20 text-[#ffd700] border border-[#c5a059]/40">
-                High
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-300 line-clamp-2">
-              Time warning delivered to all active coding terminals.
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              applyPreset({
-                title: "📢 Official Clarification: Standard I/O Specs",
-                message:
-                  "Notice to all contestants: All problems accept standard input (stdin) and evaluate standard output (stdout). Do not print extraneous prompt messages like 'Enter array elements:'.",
-                target: "all",
-                priority: "medium",
-              })
-            }
-            className="p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/40 hover:border-cyan-400 text-left transition-all hover:bg-cyan-950/50 group"
-          >
-            <div className="flex items-center justify-between font-bold text-cyan-300 text-xs mb-1">
-              <span className="flex items-center gap-1.5">
-                <HelpCircle className="w-3.5 h-3.5 text-cyan-400" /> Standard I/O Clarification
-              </span>
-              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                Medium
-              </span>
-            </div>
-            <div className="text-[11px] text-cyan-200/80 line-clamp-2">
-              Clarification sent to all registered tournament teams.
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              applyPreset({
-                title: "🛡️ Terminal Check: Strict One-PC Rule Active",
-                message:
-                  "Strict one-computer policy is actively enforced. All team members must code from the primary registered computer. Any secondary login attempts are blocked and logged.",
-                target: "active",
-                priority: "critical",
-              })
-            }
-            className="p-3 rounded-xl bg-indigo-950/30 border border-indigo-500/40 hover:border-indigo-400 text-left transition-all hover:bg-indigo-950/50 group"
-          >
-            <div className="flex items-center justify-between font-bold text-indigo-300 text-xs mb-1">
-              <span className="flex items-center gap-1.5">
-                <Radio className="w-3.5 h-3.5 text-indigo-400" /> 1-PC Rule Decree
-              </span>
-              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
-                Critical
-              </span>
-            </div>
-            <div className="text-[11px] text-indigo-200/80 line-clamp-2">
-              Broadcasts single computer rule to all active teams.
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              applyPreset({
-                title: "⌨️ Guide: How Standard Input (STDIN) Works",
-                message:
-                  "When you click 'RUN CODE', the question's sample input is automatically supplied to your program. Do not print interactive prompts like 'Enter number : '. Read directly using cin >> or Scanner(System.in) according to the problem input specification.",
-                target: "active",
-                priority: "high",
-              })
-            }
-            className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/40 hover:border-emerald-400 text-left transition-all hover:bg-emerald-950/50 group"
-          >
-            <div className="flex items-center justify-between font-bold text-emerald-300 text-xs mb-1">
-              <span className="flex items-center gap-1.5">
-                <Terminal className="w-3.5 h-3.5 text-emerald-400" /> STDIN Input Guide
-              </span>
-              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                High
-              </span>
-            </div>
-            <div className="text-[11px] text-emerald-200/80 line-clamp-2">
-              Explains how contestants provide custom inputs in the STDIN tab.
-            </div>
-          </button>
-        </div>
-      </div>
 
       {/* Main Broadcast Dispatch Form & Live Toast Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -444,11 +292,30 @@ export default function NotificationManagementPage() {
         >
           <div className="flex items-center justify-between border-b border-[#c5a059]/20 pb-3">
             <h3 className="text-sm font-cinzel font-bold text-[#ffd700] uppercase tracking-wider flex items-center gap-2">
-              <Send className="w-4 h-4 text-[#ffd700]" /> Dispatch Toast Announcement
+              {editingId ? (
+                <>
+                  <Pencil className="w-4 h-4 text-[#ffd700]" /> Edit Announcement (Firebase)
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4 text-[#ffd700]" /> Dispatch Toast Announcement
+                </>
+              )}
             </h3>
-            <span className="text-[11px] font-mono text-[#c5a059] flex items-center gap-1">
-              <Target className="w-3.5 h-3.5" /> Toast Target: {newTarget.toUpperCase()}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-mono text-[#c5a059] flex items-center gap-1">
+                <Target className="w-3.5 h-3.5" /> Toast Target: {newTarget.toUpperCase()}
+              </span>
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-mono flex items-center gap-1"
+                >
+                  <X className="w-3 h-3" /> Cancel Edit
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="space-y-4 text-xs">
@@ -571,7 +438,17 @@ export default function NotificationManagementPage() {
             </div>
           </div>
 
-          <div className="flex justify-end pt-3 border-t border-[#c5a059]/20">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#c5a059]/20">
+            {editingId && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={resetForm}
+                className="text-xs font-cinzel text-slate-300 hover:text-white"
+              >
+                Cancel
+              </Button>
+            )}
             <Button
               type="submit"
               disabled={isBroadcasting || !newTitle.trim() || !newMessage.trim()}
@@ -579,11 +456,12 @@ export default function NotificationManagementPage() {
             >
               {isBroadcasting ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" /> Dispatching...
+                  <Loader2 className="w-4 h-4 animate-spin" /> {editingId ? "Updating in Firebase..." : "Dispatching to Firebase..."}
                 </>
               ) : (
                 <>
-                  <Send className="w-4 h-4" /> Broadcast Toast to Teams
+                  {editingId ? <Pencil className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+                  {editingId ? "Update Announcement in Firebase" : "Broadcast Toast to Teams"}
                 </>
               )}
             </Button>
@@ -687,15 +565,26 @@ export default function NotificationManagementPage() {
         return (
           <div className="p-6 rounded-2xl bg-[#0c0e15] border border-[#c5a059]/30 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-[#c5a059]/20 pb-3">
-              <h3 className="text-sm font-cinzel font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                <Radio className="w-4 h-4 text-[#ffd700]" /> Active Broadcasts & Decrees ({safeList.length})
-              </h3>
-              <span className="text-xs text-slate-400 font-mono">All Live Transmissions</span>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-cinzel font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Radio className="w-4 h-4 text-[#ffd700]" /> Active Firebase Broadcasts ({safeList.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={handleRefresh}
+                  disabled={isRefreshing}
+                  className="p-1 rounded text-slate-400 hover:text-[#ffd700] transition-colors"
+                  title="Refresh from Firebase Firestore"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+                </button>
+              </div>
+              <span className="text-xs text-slate-400 font-mono">Live Firebase Transmissions</span>
             </div>
 
             {safeList.length === 0 ? (
               <div className="p-8 text-center text-slate-500 text-xs font-mono">
-                No active announcements. Broadcast your first notification above.
+                No active announcements in Firebase. Broadcast your first notification above.
               </div>
             ) : (
               <div className="space-y-3">
@@ -729,14 +618,24 @@ export default function NotificationManagementPage() {
                       </span>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(ann.id)}
-                      className="text-slate-500 hover:text-rose-400 p-2 rounded-lg hover:bg-rose-950/30 transition-all shrink-0"
-                      title="Revoke / Delete Announcement"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleEdit(ann)}
+                        className="text-slate-500 hover:text-[#ffd700] p-2 rounded-lg hover:bg-slate-800/50 transition-all"
+                        title="Edit Announcement in Firebase"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(ann.id)}
+                        className="text-slate-500 hover:text-rose-400 p-2 rounded-lg hover:bg-rose-950/30 transition-all"
+                        title="Revoke / Delete Announcement from Firebase"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

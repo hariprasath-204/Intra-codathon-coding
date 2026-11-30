@@ -139,6 +139,63 @@ export default function ExamPage() {
   // Autosave debounce timer ref
   const autosaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Per-question & Per-language local code cache: [questionId] -> { cpp?: string, java?: string }
+  const codeByLangRef = useRef<Record<string, { cpp?: string; java?: string }>>({});
+
+  const getStorageCodeKey = useCallback((tId: string, qId: string, lang: "cpp" | "java") => {
+    return `codathan_code_${tId}_${qId}_${lang}`;
+  }, []);
+
+  const saveCodeToLocal = useCallback(
+    (tId: string, qId: string, lang: "cpp" | "java", code: string) => {
+      if (!qId) return;
+      if (!codeByLangRef.current[qId]) {
+        codeByLangRef.current[qId] = {};
+      }
+      codeByLangRef.current[qId][lang] = code;
+      try {
+        const key = getStorageCodeKey(tId, qId, lang);
+        sessionStorage.setItem(key, code);
+        localStorage.setItem(key, code);
+      } catch (_) {}
+    },
+    [getStorageCodeKey]
+  );
+
+  const getCodeFromLocal = useCallback(
+    (tId: string, qId: string, lang: "cpp" | "java"): string | null => {
+      if (!qId) return null;
+      // 1. In-memory ref cache
+      const inMem = codeByLangRef.current[qId]?.[lang];
+      if (inMem && inMem.trim().length > 0) return inMem;
+
+      // 2. sessionStorage
+      try {
+        const key = getStorageCodeKey(tId, qId, lang);
+        const fromSession = sessionStorage.getItem(key);
+        if (fromSession && fromSession.trim().length > 0) {
+          if (!codeByLangRef.current[qId]) codeByLangRef.current[qId] = {};
+          codeByLangRef.current[qId][lang] = fromSession;
+          return fromSession;
+        }
+      } catch (_) {}
+
+      // 3. localStorage
+      try {
+        const key = getStorageCodeKey(tId, qId, lang);
+        const fromLocal = localStorage.getItem(key);
+        if (fromLocal && fromLocal.trim().length > 0) {
+          if (!codeByLangRef.current[qId]) codeByLangRef.current[qId] = {};
+          codeByLangRef.current[qId][lang] = fromLocal;
+          return fromLocal;
+        }
+      } catch (_) {}
+
+      return null;
+    },
+    [getStorageCodeKey]
+  );
+
   // Real-time Proctor Toast Broadcasts & Audio Chimes
   const [activeToasts, setActiveToasts] = useState<Announcement[]>([]);
   const [dismissedToastIds, setDismissedToastIds] = useState<string[]>([]);
@@ -321,20 +378,39 @@ export default function ExamPage() {
           setQuestionSecondsRemaining(remainingSec);
         }
 
-        // Source code is loaded directly from draft only if matching this question
+        // Pre-populate drafts from server into local cache per language
         const activeQ = targetQ;
+        if (exam.draftsByLanguage && activeQ?.id) {
+          if (exam.draftsByLanguage.cpp) {
+            saveCodeToLocal(tId, activeQ.id, "cpp", exam.draftsByLanguage.cpp);
+          }
+          if (exam.draftsByLanguage.java) {
+            saveCodeToLocal(tId, activeQ.id, "java", exam.draftsByLanguage.java);
+          }
+        }
+
         const isDraftForThisQ =
           exam.latestDraft?.questionId
             ? exam.latestDraft.questionId === activeQ?.id
             : true;
 
-        if (isDraftForThisQ && exam.latestDraft?.sourceCode && exam.latestDraft.sourceCode.trim().length > 0) {
-          setLanguage(exam.latestDraft.language || "cpp");
+        const chosenLang = (exam.latestDraft?.language as "cpp" | "java") || "cpp";
+        setLanguage(chosenLang);
+
+        const localSaved = activeQ?.id ? getCodeFromLocal(tId, activeQ.id, chosenLang) : null;
+        if (localSaved && localSaved.trim().length > 0) {
+          setSourceCode(normalizeCodeNewlines(localSaved));
+        } else if (isDraftForThisQ && exam.latestDraft?.sourceCode && exam.latestDraft.sourceCode.trim().length > 0) {
           setSourceCode(normalizeCodeNewlines(exam.latestDraft.sourceCode));
+          if (activeQ?.id) {
+            saveCodeToLocal(tId, activeQ.id, chosenLang, exam.latestDraft.sourceCode);
+          }
         } else {
-          const chosenLang = exam.latestDraft?.language || "cpp";
-          setLanguage(chosenLang);
-          setSourceCode(normalizeCodeNewlines(getStarterTemplate(chosenLang, activeQ)));
+          const starter = normalizeCodeNewlines(getStarterTemplate(chosenLang, activeQ));
+          setSourceCode(starter);
+          if (activeQ?.id) {
+            saveCodeToLocal(tId, activeQ.id, chosenLang, starter);
+          }
         }
 
         if (exam.features) {
@@ -561,14 +637,79 @@ public class Main {
   const handleCodeChange = (newCode: string) => {
     setSourceCode(newCode);
     setAutosaveStatus("unsaved");
+
+    const tId = teamId || sessionStorage.getItem("codathan_team_id") || "";
+    const qId = activeQuestionId || question?.id || "";
+    if (qId) {
+      saveCodeToLocal(tId, qId, language, newCode);
+    }
+
+    // Debounced autosave to server
+    if (autosaveTimeoutRef.current) {
+      clearTimeout(autosaveTimeoutRef.current);
+    }
+    autosaveTimeoutRef.current = setTimeout(() => {
+      if (tId && sessionToken && qId && newCode.trim().length > 0) {
+        fetch("/api/exam/autosave", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            teamId: tId,
+            token: sessionToken,
+            questionId: qId,
+            language,
+            sourceCode: newCode,
+          }),
+        })
+          .then((r) => r.json())
+          .then((d) => {
+            if (d.success) setAutosaveStatus("saved");
+          })
+          .catch(() => {});
+      }
+    }, 2000);
   };
 
   const handleLanguageChange = (newLang: "cpp" | "java") => {
     if (newLang !== language) {
+      const tId = teamId || sessionStorage.getItem("codathan_team_id") || "";
+      const qId = activeQuestionId || question?.id || "";
+
+      // 1. Immediately cache current code in the CURRENT language buffer before switching
+      if (qId && sourceCode) {
+        saveCodeToLocal(tId, qId, language, sourceCode);
+        if (tId && sessionToken) {
+          fetch("/api/exam/autosave", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              teamId: tId,
+              token: sessionToken,
+              questionId: qId,
+              language,
+              sourceCode,
+            }),
+          }).catch(() => {});
+        }
+      }
+
+      // 2. Switch language
       setLanguage(newLang);
-      const template = normalizeCodeNewlines(getStarterTemplate(newLang, question));
-      setSourceCode(template);
-      setAutosaveStatus("unsaved");
+
+      // 3. Restore previous code for the new language if candidate already wrote code in it
+      const existingCode = qId ? getCodeFromLocal(tId, qId, newLang) : null;
+      if (existingCode && existingCode.trim().length > 0) {
+        setSourceCode(normalizeCodeNewlines(existingCode));
+        setAutosaveStatus("saved");
+      } else {
+        // First time selecting this language for this question -> load starter code template
+        const template = normalizeCodeNewlines(getStarterTemplate(newLang, question));
+        setSourceCode(template);
+        if (qId) {
+          saveCodeToLocal(tId, qId, newLang, template);
+        }
+        setAutosaveStatus("unsaved");
+      }
     }
   };
 
@@ -722,6 +863,12 @@ public class Main {
         return;
       }
 
+      // Save current question code before switching
+      const tId = teamId || sessionStorage.getItem("codathan_team_id") || "";
+      if (activeQuestionId && sourceCode) {
+        saveCodeToLocal(tId, activeQuestionId, language, sourceCode);
+      }
+
       setQuestion(selectedQ);
       setActiveQuestionId(selectedQ.id);
       setActiveQuestionDeadlineAt(0);
@@ -729,8 +876,15 @@ public class Main {
       setSampleToast(null);
 
       const chosenLang = language || "cpp";
-      const template = getStarterTemplate(chosenLang, selectedQ);
-      setSourceCode(normalizeCodeNewlines(template));
+      const existingCode = getCodeFromLocal(tId, selectedQ.id, chosenLang);
+      if (existingCode && existingCode.trim().length > 0) {
+        setSourceCode(normalizeCodeNewlines(existingCode));
+        setAutosaveStatus("saved");
+      } else {
+        const template = getStarterTemplate(chosenLang, selectedQ);
+        setSourceCode(normalizeCodeNewlines(template));
+        saveCodeToLocal(tId, selectedQ.id, chosenLang, template);
+      }
     } catch (e: any) {
       modalAlert("Network error selecting mission.", "Connection Error", "error");
     } finally {
@@ -750,8 +904,12 @@ public class Main {
       // 2. Close auto-submission modal
       setAutoSubmitModal(null);
 
-      // 3. Mark previous question as completed
+      // 3. Mark previous question as completed and save its code
+      const tId = teamId || sessionStorage.getItem("codathan_team_id") || "";
       if (activeQuestionId) {
+        if (sourceCode) {
+          saveCodeToLocal(tId, activeQuestionId, language, sourceCode);
+        }
         setCompletedQuestionIds((prev) =>
           prev.includes(activeQuestionId) ? prev : [...prev, activeQuestionId]
         );
@@ -773,19 +931,25 @@ public class Main {
       setActiveQuestionId(nextQ.id);
 
       // 6. Reset question timer for new question from dynamic Firebase perQuestionMinutes
-      const tId = teamId || sessionStorage.getItem("codathan_team_id") || "";
       const qStartKey = `codathan_q_start_${tId}_${nextQ.id}`;
       sessionStorage.setItem(qStartKey, String(Date.now()));
       const activeMinutes = perQuestionMinutes || Number(timerSettings?.perQuestionMinutes || 0);
       setQuestionSecondsRemaining(activeMinutes > 0 ? activeMinutes * 60 : 0);
 
-      // 7. Load starter code for next question
+      // 7. Load code for next question (restored draft or starter template)
       const chosenLang = language || "cpp";
-      const template = getStarterTemplate(chosenLang, nextQ);
-      setSourceCode(normalizeCodeNewlines(template));
-      setAutosaveStatus("saved");
+      const existingCode = getCodeFromLocal(tId, nextQ.id, chosenLang);
+      if (existingCode && existingCode.trim().length > 0) {
+        setSourceCode(normalizeCodeNewlines(existingCode));
+        setAutosaveStatus("saved");
+      } else {
+        const template = getStarterTemplate(chosenLang, nextQ);
+        setSourceCode(normalizeCodeNewlines(template));
+        saveCodeToLocal(tId, nextQ.id, chosenLang, template);
+        setAutosaveStatus("saved");
+      }
     },
-    [activeQuestionId, questionsList, releaseAll, router, teamId, perQuestionMinutes, language, getStarterTemplate]
+    [activeQuestionId, questionsList, releaseAll, router, teamId, perQuestionMinutes, language, sourceCode, getStarterTemplate, saveCodeToLocal, getCodeFromLocal]
   );
 
   // Question Timer Expire Handler: Autosave last typed code & autosubmit, then automatically move to next question
@@ -1000,7 +1164,12 @@ public class Main {
     setSubmitError(null);
 
     try {
-      // Save current editor code draft to server for this specific question
+      // Save current editor code draft to server and local cache for this specific question
+      const tId = teamId || sessionStorage.getItem("codathan_team_id") || "";
+      if (activeQuestionId && sourceCode) {
+        saveCodeToLocal(tId, activeQuestionId, language, sourceCode);
+      }
+
       await fetch("/api/exam/autosave", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

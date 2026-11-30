@@ -6,6 +6,7 @@ import {
   getAllRoundsAsync,
   getQuestionForParticipant,
   getCodeDraft,
+  getCodeDraftAsync,
   getMasterConfigAsync,
   appStore,
 } from "@/lib/db-store";
@@ -129,7 +130,18 @@ export async function POST(req: Request) {
     const activeQuestion = team.activeQuestionId
       ? safeQuestions.find((q) => q.id === team.activeQuestionId) || safeQuestions[0]
       : safeQuestions[0];
-    const existingDraft = getCodeDraft(teamId, team.activeQuestionId || undefined);
+    const cppDraft = await getCodeDraftAsync(teamId, team.activeQuestionId || undefined, "cpp");
+    const javaDraft = await getCodeDraftAsync(teamId, team.activeQuestionId || undefined, "java");
+    const genericDraft = await getCodeDraftAsync(teamId, team.activeQuestionId || undefined);
+
+    let activeDraft = genericDraft;
+    if (cppDraft && javaDraft) {
+      activeDraft = (javaDraft.updatedAt || 0) > (cppDraft.updatedAt || 0) ? javaDraft : cppDraft;
+    } else if (cppDraft) {
+      activeDraft = cppDraft;
+    } else if (javaDraft) {
+      activeDraft = javaDraft;
+    }
 
     // Dynamic tracking ID based on admin watermark settings
     const leader = team.members.find((m) => m.isLeader) || team.members[0];
@@ -165,11 +177,15 @@ export async function POST(req: Request) {
         completedQuestionIds: team.completedQuestionIds || [],
         timerSettings,
         perQuestionMinutes: Number(timerSettings.perQuestionMinutes || 0),
-        latestDraft: existingDraft || {
+        latestDraft: activeDraft || {
           questionId: activeQuestion?.id,
           language: "cpp",
           sourceCode: activeQuestion?.starterCode?.cpp || siteConfig.starterCode.cpp,
           version: 1,
+        },
+        draftsByLanguage: {
+          cpp: cppDraft?.sourceCode || null,
+          java: javaDraft?.sourceCode || null,
         },
         durationMinutes,
         features: config.features,
