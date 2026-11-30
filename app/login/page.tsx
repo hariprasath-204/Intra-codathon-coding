@@ -24,12 +24,16 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isAlreadyLoggedInError, setIsAlreadyLoggedInError] = useState(false);
   const [isTeamLoginDisabled, setIsTeamLoginDisabled] = useState(false);
-  const [footerText, setFooterText] = useState("© 2026 Department of Computer Applications, ANJAC. All rights reserved.");
 
   // Generate or read stable browser device fingerprint
   const [deviceId, setDeviceId] = useState<string>("");
 
   useEffect(() => {
+    // Lock body overflow so no scrollbar ever appears on the login screen
+    if (typeof document !== "undefined") {
+      document.body.style.overflow = "hidden";
+    }
+
     let id = localStorage.getItem("codathan_device_id");
     if (!id) {
       id = `dev-${Math.random().toString(36).substring(2, 10)}-${Date.now()}`;
@@ -50,12 +54,15 @@ export default function LoginPage() {
           if (data.config.features?.teamLogin === false) {
             setIsTeamLoginDisabled(true);
           }
-          if (data.config.general?.footerText) {
-            setFooterText(data.config.general.footerText);
-          }
         }
       })
       .catch((e) => console.error("Config check error:", e));
+
+    return () => {
+      if (typeof document !== "undefined") {
+        document.body.style.overflow = "";
+      }
+    };
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -119,9 +126,9 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen lg:h-screen lg:max-h-screen w-full flex flex-col justify-between items-center py-3 sm:py-5 px-4 bg-transparent relative overflow-x-hidden overflow-y-auto lg:overflow-hidden select-none">
+    <div className="fixed inset-0 w-screen h-screen overflow-hidden flex flex-col justify-center items-center py-4 px-4 bg-transparent select-none z-10">
       {/* 1. Prestige Header & College Branding */}
-      <div className="text-center space-y-2 pt-1 z-10 w-full max-w-4xl mx-auto shrink-0">
+      <div className="text-center space-y-2 mb-4 z-10 w-full max-w-4xl mx-auto shrink-0">
         <div className="inline-flex flex-col items-center justify-center px-6 sm:px-10 py-2 sm:py-2.5 rounded-2xl border-2 border-[#ffd700]/60 bg-gradient-to-b from-[#161c2e]/98 via-[#0e1220]/98 to-[#080a14]/98 backdrop-blur-xl shadow-[0_0_25px_rgba(255,215,0,0.22)] text-center space-y-1">
           <span className="font-cinzel text-xs sm:text-sm md:text-base font-black uppercase tracking-wider text-[#ffd700] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
             AYYA NADAR JANAKI AMMAL COLLEGE (AUTONOMOUS)
@@ -139,51 +146,53 @@ export default function LoginPage() {
       </div>
 
       {/* Alert Notices (if any) */}
-      <div className="w-full max-w-xl mx-auto space-y-2 z-20 shrink-0">
-        {isTeamLoginDisabled && (
-          <div className="p-3 rounded-xl bg-amber-950/80 border border-amber-500/60 text-amber-200 text-xs flex items-center gap-3 shadow-xl">
-            <Lock className="w-4 h-4 shrink-0 text-amber-400" />
-            <div>
-              <div className="font-cinzel font-bold text-amber-300 tracking-wide text-xs">
-                CANDIDATE SIGN-IN RESTRICTED
+      {(isTeamLoginDisabled || isAlreadyLoggedInError || (errorMessage && !isAlreadyLoggedInError)) && (
+        <div className="w-full max-w-xl mx-auto space-y-2 mb-3 z-20 shrink-0">
+          {isTeamLoginDisabled && (
+            <div className="p-3 rounded-xl bg-amber-950/80 border border-amber-500/60 text-amber-200 text-xs flex items-center gap-3 shadow-xl">
+              <Lock className="w-4 h-4 shrink-0 text-amber-400" />
+              <div>
+                <div className="font-cinzel font-bold text-amber-300 tracking-wide text-xs">
+                  CANDIDATE SIGN-IN RESTRICTED
+                </div>
+                <span className="font-sans text-[11px]">
+                  Candidate login is temporarily locked by the Event Administrator. Access will open shortly.
+                </span>
               </div>
-              <span className="font-sans text-[11px]">
-                Candidate login is temporarily locked by the Event Administrator. Access will open shortly.
-              </span>
             </div>
-          </div>
-        )}
+          )}
 
-        {isAlreadyLoggedInError && (
-          <div className="p-4 rounded-xl bg-[#2a0808]/95 border-2 border-rose-500 shadow-2xl text-center space-y-2">
-            <div className="w-10 h-10 rounded-full bg-rose-600/20 text-rose-300 flex items-center justify-center mx-auto border border-rose-500/40">
-              <Laptop className="w-5 h-5" />
+          {isAlreadyLoggedInError && (
+            <div className="p-4 rounded-xl bg-[#2a0808]/95 border-2 border-rose-500 shadow-2xl text-center space-y-2">
+              <div className="w-10 h-10 rounded-full bg-rose-600/20 text-rose-300 flex items-center justify-center mx-auto border border-rose-500/40">
+                <Laptop className="w-5 h-5" />
+              </div>
+              <h2 className="font-cinzel text-xs sm:text-sm font-extrabold text-white tracking-widest uppercase">
+                ALREADY LOGGED IN ON ANOTHER DEVICE!
+              </h2>
+              <p className="text-[11px] text-rose-200 leading-relaxed font-sans">
+                This squad is active on another machine. Exactly ONE PC or laptop is permitted per team.
+              </p>
+              <div className="text-[10.5px] text-rose-300 font-sans">
+                Need session recovery? Ask the Lab Invigilator or Admin to reset your device token.
+              </div>
             </div>
-            <h2 className="font-cinzel text-xs sm:text-sm font-extrabold text-white tracking-widest uppercase">
-              ALREADY LOGGED IN ON ANOTHER DEVICE!
-            </h2>
-            <p className="text-[11px] text-rose-200 leading-relaxed font-sans">
-              This squad is active on another machine. Exactly ONE PC or laptop is permitted per team.
-            </p>
-            <div className="text-[10.5px] text-rose-300 font-sans">
-              Need session recovery? Ask the Lab Invigilator or Admin to reset your device token.
-            </div>
-          </div>
-        )}
+          )}
 
-        {errorMessage && !isAlreadyLoggedInError && (
-          <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-800 text-rose-300 text-xs flex items-center gap-3 shadow-xl">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
-            <span className="font-sans text-[11px]">{errorMessage}</span>
-          </div>
-        )}
-      </div>
+          {errorMessage && !isAlreadyLoggedInError && (
+            <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-800 text-rose-300 text-xs flex items-center gap-3 shadow-xl">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+              <span className="font-sans text-[11px]">{errorMessage}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 2. Main Arena Section: Guide on Left, Grand Arena Gateway Card in Center */}
-      <div className="w-full max-w-5xl xl:max-w-6xl relative flex-1 flex items-center justify-center my-auto py-2 z-10">
+      <div className="w-full max-w-5xl xl:max-w-6xl relative flex items-center justify-center z-10">
         <div className="relative w-full flex flex-col lg:block items-center justify-center">
           {/* Left Column: Harry Guide Avatar + Speech Bubble */}
-          <div className="lg:absolute lg:left-2 xl:left-8 lg:top-1/2 lg:-translate-y-1/2 flex flex-col items-center justify-center select-none space-y-2 py-2 mb-4 lg:mb-0 z-20">
+          <div className="lg:absolute lg:left-2 xl:left-8 lg:top-1/2 lg:-translate-y-1/2 flex flex-col items-center justify-center select-none space-y-2 mb-4 lg:mb-0 z-20">
             {/* Speech bubble */}
             <div className="relative w-full max-w-[230px] bg-gradient-to-br from-[#181d30]/95 via-[#0e111d]/98 to-[#090b14]/98 border border-[#ffd700]/60 rounded-2xl p-3 shadow-[0_10px_30px_rgba(0,0,0,0.8),0_0_20px_rgba(255,215,0,0.2)] text-left backdrop-blur-md">
               <div className="flex items-center justify-between text-[11px] font-cinzel font-bold text-[#ffd700] tracking-wider pb-1 border-b border-[#c5a059]/30">
@@ -314,13 +323,6 @@ export default function LoginPage() {
             </form>
           </div>
         </div>
-      </div>
-
-      {/* 3. Bottom Footer (Single screen, no scrollbar) */}
-      <div className="w-full text-center py-2 relative z-10 shrink-0">
-        <p className="text-[11px] sm:text-xs text-slate-400 font-sans tracking-wide">
-          {footerText}
-        </p>
       </div>
     </div>
   );
