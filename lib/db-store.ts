@@ -1059,39 +1059,28 @@ export async function deleteRoundAsync(id: string): Promise<void> {
 
 // Announcements / Notifications helpers (Full CRUD persisted directly in Firebase Firestore)
 export async function getAllAnnouncementsAsync(): Promise<Announcement[]> {
-  const announcementsMap = new Map<string, Announcement>();
-
   if (db) {
     try {
-      // 1. Fetch from dedicated 'announcements' Firestore collection
+      // Fetch directly from dedicated 'announcements' Firestore collection (single source of truth)
       const snap = await getDocs(collection(db, "announcements"));
-      if (snap.size > 0) {
-        for (const docSnap of snap.docs) {
-          const ann = docSnap.data() as Announcement;
-          if (ann && (ann.id || docSnap.id)) {
-            const finalId = ann.id || docSnap.id;
-            announcementsMap.set(finalId, { ...ann, id: finalId });
-          }
+      const list: Announcement[] = [];
+      for (const docSnap of snap.docs) {
+        const ann = docSnap.data() as Announcement;
+        if (ann && (ann.id || docSnap.id)) {
+          const finalId = ann.id || docSnap.id;
+          list.push({ ...ann, id: finalId });
         }
       }
+      list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      appStore.config.announcements = list;
+      return list;
     } catch (e) {
       console.error("Firestore getAllAnnouncementsAsync error:", e);
     }
   }
 
-  // 2. Also check config/master in Firestore or in-memory config for any announcements
-  const config = await getMasterConfigAsync();
-  const configAnnouncements = Array.isArray(config.announcements) ? config.announcements : [];
-  for (const ann of configAnnouncements) {
-    if (ann && ann.id && !announcementsMap.has(ann.id)) {
-      announcementsMap.set(ann.id, ann);
-    }
-  }
-
-  // Sync back to appStore.config.announcements
-  const list = Array.from(announcementsMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  appStore.config.announcements = list;
-  return list;
+  const current = Array.isArray(appStore.config.announcements) ? appStore.config.announcements : [];
+  return [...current].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
 export async function saveAnnouncementAsync(ann: Announcement): Promise<void> {

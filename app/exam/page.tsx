@@ -1338,7 +1338,9 @@ public class Main {
 
     const checkEventLifecycle = async () => {
       try {
-        const res = await fetch(`/api/exam/status?teamId=${teamId}`);
+        const res = await fetch(`/api/exam/status?teamId=${encodeURIComponent(teamId)}`, {
+          cache: "no-store",
+        });
         const data = await res.json();
         if (data.success) {
           if (data.features) {
@@ -1365,7 +1367,7 @@ public class Main {
             return;
           }
           if (data.isExpired || data.remainingMs <= 0) {
-            handleExpireTimeout();
+            // Event timer reached 00:00: wait for Admin Panel confirmation ("Yes -> 1 min grace & conclude")
             return;
           }
           if (!data.isLive && !data.isPaused) {
@@ -1391,9 +1393,93 @@ public class Main {
       } catch (e) { }
     };
 
+    checkEventLifecycle();
     const interval = setInterval(checkEventLifecycle, 3500);
     return () => clearInterval(interval);
   }, [teamId, sessionToken, isLoading, initError, router, handleExpireTimeout, dismissedToastIds, playAlertChime]);
+
+  const renderActiveToasts = () => {
+    if (activeToasts.length === 0) return null;
+    return (
+      <div className="fixed top-16 right-6 z-[9999] flex flex-col gap-3 max-w-md w-full pointer-events-none">
+        {activeToasts.map((toast) => {
+          const isCritical = toast.priority === "critical";
+          const isHigh = toast.priority === "high";
+
+          return (
+            <div
+              key={toast.id}
+              className={`pointer-events-auto p-4 rounded-2xl bg-[#0c0e15]/95 backdrop-blur-xl border-2 transition-all transform animate-in fade-in slide-in-from-top-4 duration-300 ${isCritical
+                ? "border-rose-500 shadow-[0_0_30px_rgba(244,63,94,0.45)]"
+                : isHigh
+                  ? "border-[#ffd700] shadow-[0_0_25px_rgba(255,215,0,0.3)]"
+                  : "border-[#c5a059]/60 shadow-[0_0_15px_rgba(197,160,89,0.2)]"
+                }`}
+            >
+              {/* Toast Header */}
+              <div className="flex items-start justify-between gap-3 mb-2">
+                <div className="flex items-center gap-2">
+                  <div
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${isCritical
+                      ? "bg-rose-500/20 text-rose-400 border border-rose-500/50 animate-pulse"
+                      : "bg-[#c5a059]/20 text-[#ffd700] border border-[#c5a059]/50"
+                      }`}
+                  >
+                    <Bell className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span
+                      className={`text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded ${isCritical
+                        ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                        : isHigh
+                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                          : "bg-[#c5a059]/20 text-[#ffd700] border border-[#c5a059]/40"
+                        }`}
+                    >
+                      {toast.priority.toUpperCase()} PROCTOR NOTICE
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => dismissToast(toast.id)}
+                  className="text-slate-400 hover:text-white p-1 rounded transition-colors"
+                  title="Dismiss alert"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Toast Title */}
+              <div className="font-cinzel font-bold text-white text-xs mb-1">
+                {toast.title}
+              </div>
+
+              {/* Toast Body */}
+              <div className="text-[11px] text-slate-200 font-sans leading-relaxed mb-3">
+                {toast.message}
+              </div>
+
+              {/* Toast Footer Action */}
+              <div className="flex items-center justify-between pt-2 border-t border-white/10">
+                <span className="text-[9px] text-slate-400 font-mono">
+                  {new Date(toast.createdAt).toLocaleTimeString()}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => dismissToast(toast.id)}
+                  className="px-3 py-1 rounded-lg bg-[#c5a059] hover:bg-[#ffd700] text-black font-bold text-[10px] transition-all flex items-center gap-1 shadow-md"
+                >
+                  <CheckCircle2 className="w-3 h-3" /> Acknowledge
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   // Copy sample case
   const copyTestCase = (text: string, idx: number) => {
@@ -1540,6 +1626,9 @@ public class Main {
             Entering fullscreen enables the secure examination terminal and locks unauthorized shortcuts.
           </p>
         </div>
+
+        {/* Real-Time Floating Proctor Toast Notifications (Stage 1) */}
+        {renderActiveToasts()}
       </div>
     );
   }
@@ -1772,73 +1861,78 @@ public class Main {
             </div>
 
             {/* Main Workspace (Split-Screen / Focus Mode) */}
-            <div className="flex-1 flex overflow-hidden relative">
-              {/* Left Panel: Question Workspace */}
+            <div className="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+              {/* Left Panel: Split into Problem Statement (Top) & Sample Test Cases (Bottom) */}
               <div
-                className={`relative h-full overflow-y-auto border-r border-[#c5a059]/30 transition-all duration-300 ${isFocusMode ? "w-0 hidden" : "w-full md:w-[45%] lg:w-[42%]"
-                  } bg-[#0c0e15]/95 text-slate-200 p-6 space-y-6 select-text`}
+                className={`relative h-full flex flex-col overflow-hidden border-r border-[#c5a059]/30 transition-all duration-300 ${isFocusMode ? "w-0 hidden" : "w-full md:w-[45%] lg:w-[42%]"
+                  } bg-[#0c0e15]/95 text-slate-200 select-text`}
               >
-                {/* Question Header */}
-                <div className="space-y-2 relative z-10 border-b border-[#c5a059]/20 pb-3">
+                {/* Fixed Question Header */}
+                <div className="shrink-0 px-5 pt-4 pb-3 space-y-1.5 border-b border-[#c5a059]/25 bg-[#0a0c12]">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-cinzel font-bold uppercase px-2.5 py-0.5 rounded bg-[#c5a059]/15 text-[#ffd700] border border-[#ffd700]/30">
                       {roundsList.find((r) => r.id === question?.roundId)?.name || "Competition"} Mission
                     </span>
                   </div>
 
-                  <h1 className="text-xl font-cinzel font-bold text-[#ffd700] tracking-tight">
+                  <h1 className="text-lg sm:text-xl font-cinzel font-bold text-[#ffd700] tracking-tight">
                     {question?.title}
                   </h1>
                 </div>
 
-                {/* Description */}
-                {features?.questionViewing === false ? (
-                  <div className="p-4 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-300 text-xs text-center font-cinzel space-y-1">
-                    <Lock className="w-5 h-5 mx-auto text-amber-400" />
-                    <div className="font-bold">PROBLEM STATEMENT HIDDEN</div>
-                    <div className="text-[11px] text-amber-200/80">Question viewing is restricted by competition administrators.</div>
+                {/* Split Panel 1 & Panel 2 */}
+                <div className="flex-1 min-h-0 flex flex-col">
+                  {/* Panel 1: Problem Statement (with own independent scrollbar) */}
+                  <div className="h-[52%] min-h-0 overflow-y-auto px-5 py-4 border-b border-[#c5a059]/35">
+                    {features?.questionViewing === false ? (
+                      <div className="p-4 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-300 text-xs text-center font-cinzel space-y-1">
+                        <Lock className="w-5 h-5 mx-auto text-amber-400" />
+                        <div className="font-bold">PROBLEM STATEMENT HIDDEN</div>
+                        <div className="text-[11px] text-amber-200/80">Question viewing is restricted by competition administrators.</div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 text-xs sm:text-sm leading-relaxed text-slate-300 whitespace-pre-wrap font-sans">
+                        <h3 className="font-cinzel text-xs uppercase font-bold text-[#e7ca7a] tracking-wider sticky top-0 bg-[#0c0e15]/95 py-1 z-10">
+                          Problem Statement
+                        </h3>
+                        <p>{question?.description}</p>
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <div className="space-y-2 relative z-10 text-xs sm:text-sm leading-relaxed text-slate-300 whitespace-pre-wrap font-sans">
-                    <h3 className="font-cinzel text-xs uppercase font-bold text-[#e7ca7a] tracking-wider">
-                      Problem Statement
+
+                  {/* Panel 2: Sample Test Cases (with own independent scrollbar) */}
+                  <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 bg-[#080a10]/70 space-y-3">
+                    <h3 className="font-cinzel text-xs uppercase font-bold text-[#e7ca7a] tracking-wider sticky top-0 bg-[#080a10]/95 py-1 z-10">
+                      Sample Test Cases
                     </h3>
-                    <p>{question?.description}</p>
+
+                    {question?.sampleTestCases?.map((tc, idx) => (
+                      <div
+                        key={tc.id || idx}
+                        className="p-3.5 rounded-xl bg-[#06070a] border border-[#c5a059]/30 space-y-2.5 shadow-md"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-cinzel font-bold text-[#ffd700]">
+                            Sample Case {idx + 1}
+                          </span>
+                        </div>
+
+                        <div>
+                          <span className="text-[11px] text-[#e7ca7a] font-cinzel font-bold block mb-1">Input:</span>
+                          <pre className="p-2 rounded bg-[#0c0e15] border border-[#c5a059]/20 font-mono text-xs text-slate-200 whitespace-pre-wrap">
+                            {tc.input}
+                          </pre>
+                        </div>
+
+                        <div>
+                          <span className="text-[11px] text-[#e7ca7a] font-cinzel font-bold block mb-1">Expected Output:</span>
+                          <pre className="p-2 rounded bg-[#0c0e15] border border-[#c5a059]/20 font-mono text-xs text-emerald-400 whitespace-pre-wrap">
+                            {tc.expectedOutput}
+                          </pre>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                )}
-
-                {/* Sample Test Cases */}
-                <div className="space-y-4 relative z-10">
-                  <h3 className="font-cinzel text-xs uppercase font-bold text-[#e7ca7a] tracking-wider">
-                    Sample Test Cases
-                  </h3>
-
-                  {question?.sampleTestCases?.map((tc, idx) => (
-                    <div
-                      key={tc.id || idx}
-                      className="p-4 rounded-xl bg-[#06070a] border border-[#c5a059]/30 space-y-3 shadow-md"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-cinzel font-bold text-[#ffd700]">
-                          Sample Case {idx + 1}
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="text-[11px] text-[#e7ca7a] font-cinzel font-bold block mb-1">Input:</span>
-                        <pre className="p-2.5 rounded bg-[#0c0e15] border border-[#c5a059]/20 font-mono text-xs text-slate-200 whitespace-pre-wrap">
-                          {tc.input}
-                        </pre>
-                      </div>
-
-                      <div>
-                        <span className="text-[11px] text-[#e7ca7a] font-cinzel font-bold block mb-1">Expected Output:</span>
-                        <pre className="p-2 rounded bg-[#0c0e15] border border-[#c5a059]/20 font-mono text-xs text-emerald-400 whitespace-pre-wrap">
-                          {tc.expectedOutput}
-                        </pre>
-                      </div>
-                    </div>
-                  ))}
                 </div>
               </div>
 
@@ -2031,85 +2125,7 @@ public class Main {
             )}
 
             {/* Real-Time Floating Proctor Toast Notifications */}
-            {activeToasts.length > 0 && (
-              <div className="fixed top-16 right-6 z-[9999] flex flex-col gap-3 max-w-md w-full pointer-events-none">
-                {activeToasts.map((toast) => {
-                  const isCritical = toast.priority === "critical";
-                  const isHigh = toast.priority === "high";
-
-                  return (
-                    <div
-                      key={toast.id}
-                      className={`pointer-events-auto p-4 rounded-2xl bg-[#0c0e15]/95 backdrop-blur-xl border-2 transition-all transform animate-in fade-in slide-in-from-top-4 duration-300 ${isCritical
-                        ? "border-rose-500 shadow-[0_0_30px_rgba(244,63,94,0.45)]"
-                        : isHigh
-                          ? "border-[#ffd700] shadow-[0_0_25px_rgba(255,215,0,0.3)]"
-                          : "border-[#c5a059]/60 shadow-[0_0_15px_rgba(197,160,89,0.2)]"
-                        }`}
-                    >
-                      {/* Toast Header */}
-                      <div className="flex items-start justify-between gap-3 mb-2">
-                        <div className="flex items-center gap-2">
-                          <div
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${isCritical
-                              ? "bg-rose-500/20 text-rose-400 border border-rose-500/50 animate-pulse"
-                              : "bg-[#c5a059]/20 text-[#ffd700] border border-[#c5a059]/50"
-                              }`}
-                          >
-                            <Bell className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <span
-                              className={`text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded ${isCritical
-                                ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
-                                : isHigh
-                                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                                  : "bg-[#c5a059]/20 text-[#ffd700] border border-[#c5a059]/40"
-                                }`}
-                            >
-                              {toast.priority.toUpperCase()} PROCTOR NOTICE
-                            </span>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => dismissToast(toast.id)}
-                          className="text-slate-400 hover:text-white p-1 rounded transition-colors"
-                          title="Dismiss alert"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      {/* Toast Title */}
-                      <div className="font-cinzel font-bold text-white text-xs mb-1">
-                        {toast.title}
-                      </div>
-
-                      {/* Toast Body */}
-                      <div className="text-[11px] text-slate-200 font-sans leading-relaxed mb-3">
-                        {toast.message}
-                      </div>
-
-                      {/* Toast Footer Action */}
-                      <div className="flex items-center justify-between pt-2 border-t border-white/10">
-                        <span className="text-[9px] text-slate-400 font-mono">
-                          {new Date(toast.createdAt).toLocaleTimeString()}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => dismissToast(toast.id)}
-                          className="px-3 py-1 rounded-lg bg-[#c5a059] hover:bg-[#ffd700] text-black font-bold text-[10px] transition-all flex items-center gap-1 shadow-md"
-                        >
-                          <CheckCircle2 className="w-3 h-3" /> Acknowledge
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            {renderActiveToasts()}
 
             {/* Auto-Submission Evaluation Modal Popup */}
             {autoSubmitModal?.isOpen && (

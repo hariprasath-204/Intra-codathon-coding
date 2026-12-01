@@ -28,6 +28,8 @@ export default function EventManagementPage() {
 
   // Live countdown timer state for when event is LIVE
   const [timeRemainingSec, setTimeRemainingSec] = useState<number | null>(null);
+  const [graceSecondsRemaining, setGraceSecondsRemaining] = useState<number | null>(null);
+  const hasPromptedZeroRef = React.useRef<boolean>(false);
 
   const fetchConfig = () => {
     fetch("/api/config")
@@ -49,6 +51,7 @@ export default function EventManagementPage() {
   useEffect(() => {
     if (!config || config.status !== "live" || !config.examEndAt) {
       setTimeRemainingSec(null);
+      hasPromptedZeroRef.current = false;
       return;
     }
 
@@ -62,6 +65,40 @@ export default function EventManagementPage() {
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
   }, [config]);
+
+  // Prompt admin once when timer reaches 00:00 while LIVE
+  useEffect(() => {
+    if (
+      config?.status === "live" &&
+      timeRemainingSec === 0 &&
+      !hasPromptedZeroRef.current &&
+      !isUpdating
+    ) {
+      hasPromptedZeroRef.current = true;
+      modalConfirm(
+        "The event countdown has reached 00:00!\n\nClick YES to grant a 1-minute grace period to all active participants and conclude the event.",
+        "Event Timer Reached 00:00",
+        "warning"
+      ).then((ok) => {
+        if (ok) {
+          saveEventSettings("ended");
+          setGraceSecondsRemaining(60);
+        }
+      });
+    }
+  }, [config?.status, timeRemainingSec, isUpdating]);
+
+  // 1-minute grace countdown in admin panel after clicking Yes
+  useEffect(() => {
+    if (graceSecondsRemaining === null || graceSecondsRemaining <= 0) return;
+    const t = setInterval(() => {
+      setGraceSecondsRemaining((prev) => {
+        if (prev === null || prev <= 1) return 0;
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [graceSecondsRemaining]);
 
   const saveEventSettings = async (overrideStatus?: EventStatus, customUpdates?: Partial<EventConfig>) => {
     if (!config) return;
@@ -130,12 +167,15 @@ export default function EventManagementPage() {
     if (status === "live") {
       message = `Start NATIONAL LEVEL CODATHAN 2k26 now? This will launch the synchronized ${mins}-minute countdown across all participant terminals simultaneously.`;
     } else if (status === "ended") {
-      message = `Are you sure you want to END the event? Active participant terminals will be immediately stopped and redirected to the Ended page.`;
+      message = `Are you sure you want to END the event? Active participant terminals will be given a 1-minute grace period before being sealed and redirected to the Ended page.`;
     }
 
     const ok = await modalConfirm(message, "Event State Transition", status === "ended" ? "error" : "warning");
     if (ok) {
-      saveEventSettings(status);
+      await saveEventSettings(status);
+      if (status === "ended") {
+        setGraceSecondsRemaining(60);
+      }
     }
   };
 
@@ -226,6 +266,55 @@ export default function EventManagementPage() {
         <div className="p-4 rounded-xl bg-emerald-950/60 border border-emerald-700 text-emerald-200 text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{saveSuccess}</span>
+        </div>
+      )}
+
+      {/* 00:00 Reached Indicator & Yes Confirmation Banner */}
+      {config.status === "live" && timeRemainingSec === 0 && (
+        <div className="p-5 rounded-2xl bg-rose-950/80 border-2 border-rose-500 shadow-[0_0_30px_rgba(244,63,94,0.35)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-pulse">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-6 h-6 text-rose-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="text-sm font-cinzel font-bold text-rose-200 uppercase tracking-wider">
+                Event Countdown Reached 00:00 — Confirmation Required
+              </div>
+              <p className="text-xs text-rose-100/90 font-sans">
+                Click <strong>Yes</strong> to grant a 1-minute grace period to all active participants and conclude the event.
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="danger"
+            size="md"
+            disabled={isUpdating}
+            onClick={async () => {
+              await saveEventSettings("ended");
+              setGraceSecondsRemaining(60);
+            }}
+            className="shrink-0 font-cinzel font-bold tracking-wider uppercase shadow-lg"
+          >
+            {isUpdating ? "Concluding..." : "Yes — Give 1 Min Grace & Conclude"}
+          </Button>
+        </div>
+      )}
+
+      {/* Active 1-Minute Grace Period Indicator */}
+      {graceSecondsRemaining !== null && (
+        <div
+          className={`p-4 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+            graceSecondsRemaining > 0
+              ? "bg-amber-950/70 border-amber-500/60 text-amber-200"
+              : "bg-emerald-950/70 border-emerald-500/60 text-emerald-200"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 font-cinzel font-bold">
+            <Clock className={`w-4 h-4 shrink-0 ${graceSecondsRemaining > 0 ? "text-amber-400 animate-spin" : "text-emerald-400"}`} />
+            <span>
+              {graceSecondsRemaining > 0
+                ? `1-MINUTE GRACE PERIOD ACTIVE — TERMINALS SEALING IN 00:${String(graceSecondsRemaining).padStart(2, "0")}`
+                : "1-MINUTE GRACE PERIOD COMPLETED — EVENT CONCLUDED ON ALL TERMINALS"}
+            </span>
+          </div>
         </div>
       )}
 

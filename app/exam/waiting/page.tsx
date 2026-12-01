@@ -15,7 +15,10 @@ import {
   RefreshCw,
   LogOut,
   Crown,
+  Bell,
+  X,
 } from "lucide-react";
+import { Announcement } from "@/types";
 import { Button } from "@/components/ui/button";
 
 export default function ExamWaitingPage() {
@@ -25,6 +28,13 @@ export default function ExamWaitingPage() {
   const [durationMinutes, setDurationMinutes] = useState<number>(120);
   const [isStarting, setIsStarting] = useState<boolean>(false);
   const [isChecking, setIsChecking] = useState<boolean>(false);
+  const [activeToasts, setActiveToasts] = useState<Announcement[]>([]);
+  const [dismissedToastIds, setDismissedToastIds] = useState<string[]>([]);
+
+  const dismissToast = (id: string) => {
+    setDismissedToastIds((prev) => [...prev, id]);
+    setActiveToasts((prev) => prev.filter((a) => a.id !== id));
+  };
 
   useEffect(() => {
     const teamId = sessionStorage.getItem("codathan_team_id") || localStorage.getItem("codathan_team_id");
@@ -54,12 +64,20 @@ export default function ExamWaitingPage() {
     // Status polling check
     const checkEventStatus = async () => {
       try {
-        const res = await fetch(`/api/exam/status?teamId=${teamId}`);
+        const res = await fetch(`/api/exam/status?teamId=${encodeURIComponent(teamId)}`, {
+          cache: "no-store",
+        });
         const data = await res.json();
         if (data.success) {
           setEventStatus(data.eventStatus);
           if (data.durationMinutes) {
             setDurationMinutes(data.durationMinutes);
+          }
+
+          if (Array.isArray(data.announcements)) {
+            setActiveToasts(
+              data.announcements.filter((a: Announcement) => !dismissedToastIds.includes(a.id))
+            );
           }
 
           if (data.isLive) {
@@ -80,13 +98,15 @@ export default function ExamWaitingPage() {
     const interval = setInterval(checkEventStatus, 2500);
 
     return () => clearInterval(interval);
-  }, [router]);
+  }, [router, dismissedToastIds]);
 
   const handleManualCheck = async () => {
     setIsChecking(true);
     try {
       const teamId = sessionStorage.getItem("codathan_team_id") || localStorage.getItem("codathan_team_id");
-      const res = await fetch(`/api/exam/status?teamId=${teamId}`);
+      const res = await fetch(`/api/exam/status?teamId=${encodeURIComponent(teamId || "")}`, {
+        cache: "no-store",
+      });
       const data = await res.json();
       if (data.success) {
         setEventStatus(data.eventStatus);
@@ -258,6 +278,75 @@ export default function ExamWaitingPage() {
           )}
         </div>
       </div>
+
+      {/* Live Firebase Toast Notifications */}
+      {activeToasts.length > 0 && (
+        <div className="fixed top-6 right-6 z-50 flex flex-col gap-3 max-w-md w-full pointer-events-none">
+          {activeToasts.map((toast) => {
+            const isCritical = toast.priority === "critical";
+            const isHigh = toast.priority === "high";
+            return (
+              <div
+                key={toast.id}
+                className={`pointer-events-auto p-4 rounded-2xl bg-[#0c0e15]/95 backdrop-blur-xl border-2 transition-all ${
+                  isCritical
+                    ? "border-rose-500 shadow-[0_0_30px_rgba(244,63,94,0.45)]"
+                    : isHigh
+                    ? "border-[#ffd700] shadow-[0_0_25px_rgba(255,215,0,0.3)]"
+                    : "border-[#c5a059]/60 shadow-[0_0_15px_rgba(197,160,89,0.2)]"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3 mb-2">
+                  <div className="flex items-center gap-2">
+                    <div
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                        isCritical
+                          ? "bg-rose-500/20 text-rose-400 border border-rose-500/50 animate-pulse"
+                          : "bg-[#c5a059]/20 text-[#ffd700] border border-[#c5a059]/50"
+                      }`}
+                    >
+                      <Bell className="w-4 h-4" />
+                    </div>
+                    <span
+                      className={`text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded ${
+                        isCritical
+                          ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                          : isHigh
+                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                          : "bg-[#c5a059]/20 text-[#ffd700] border border-[#c5a059]/40"
+                      }`}
+                    >
+                      {toast.priority.toUpperCase()} PROCTOR NOTICE
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => dismissToast(toast.id)}
+                    className="text-slate-400 hover:text-white p-1 rounded transition-colors"
+                    title="Dismiss alert"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="font-cinzel font-bold text-white text-xs mb-1">{toast.title}</div>
+                <div className="text-[11px] text-slate-200 font-sans leading-relaxed mb-3">{toast.message}</div>
+                <div className="flex items-center justify-between pt-2 border-t border-white/10">
+                  <span className="text-[9px] text-slate-400 font-mono">
+                    {new Date(toast.createdAt).toLocaleTimeString()}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => dismissToast(toast.id)}
+                    className="px-3 py-1 rounded-lg bg-[#c5a059] hover:bg-[#ffd700] text-black font-bold text-[10px] transition-all flex items-center gap-1 shadow-md"
+                  >
+                    <CheckCircle2 className="w-3 h-3" /> Acknowledge
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

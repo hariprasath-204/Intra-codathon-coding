@@ -87,9 +87,9 @@ export async function POST(req: Request) {
         customTeamId,
       } = body;
 
-      if (!teamName?.trim() || !collegeName?.trim() || !department?.trim()) {
+      if (!collegeName?.trim() || !department?.trim()) {
         return NextResponse.json(
-          { success: false, error: "Team Name, College / Institution Name, and Department are required." },
+          { success: false, error: "College / Institution Name and Department are required." },
           { status: 400 }
         );
       }
@@ -155,7 +155,7 @@ export async function POST(req: Request) {
 
       const newTeam: Team = {
         id: assignedTeamId,
-        teamName: teamName.trim(),
+        teamName: (teamName || "").trim() || assignedTeamId,
         collegeName: collegeName.trim(),
         department: department.trim(),
         leaderEmail: leader.email,
@@ -182,7 +182,7 @@ export async function POST(req: Request) {
 
       return NextResponse.json({
         success: true,
-        message: `Team ${newTeam.id} (${newTeam.teamName}) successfully registered and approved!`,
+        message: `Team ${newTeam.id} successfully registered and approved!`,
         team: newTeam,
       });
     }
@@ -205,20 +205,23 @@ export async function POST(req: Request) {
 
       for (let tIdx = 0; tIdx < teams.length; tIdx++) {
         const item = teams[tIdx];
-        if (!item.teamName?.trim() || !item.collegeName?.trim()) {
+        const rawMembers = Array.isArray(item.members) ? item.members : [];
+        if (!item.collegeName?.trim() && rawMembers.length === 0) {
           continue; // Skip invalid or blank rows
         }
 
-        // Generate unique Team ID
-        let autoId = `COD26-T${String(currentSeq).padStart(2, "0")}`;
-        while (existingIds.has(autoId)) {
-          currentSeq += 1;
+        // Determine Team ID (use provided Team ID if unique, otherwise auto-generate)
+        let autoId = (item.teamId || item.customTeamId || "").trim().toUpperCase();
+        if (!autoId || existingIds.has(autoId)) {
           autoId = `COD26-T${String(currentSeq).padStart(2, "0")}`;
+          while (existingIds.has(autoId)) {
+            currentSeq += 1;
+            autoId = `COD26-T${String(currentSeq).padStart(2, "0")}`;
+          }
+          currentSeq += 1;
         }
         existingIds.add(autoId);
-        currentSeq += 1;
 
-        const rawMembers = Array.isArray(item.members) ? item.members : [];
         const sanitizedMembers: Participant[] = rawMembers.map((m: any, mIdx: number) => ({
           id: `mem-${Date.now()}-${tIdx}-${mIdx + 1}`,
           name: (m.name || `Member ${mIdx + 1}`).trim(),
@@ -239,8 +242,8 @@ export async function POST(req: Request) {
 
         const newTeam: Team = {
           id: autoId,
-          teamName: item.teamName.trim(),
-          collegeName: item.collegeName.trim(),
+          teamName: (item.teamName || "").trim() || autoId,
+          collegeName: (item.collegeName || "Ayya Nadar Janaki Ammal College (Autonomous)").trim(),
           department: (item.department || "Department of Computer Applications (UG and PG)").trim(),
           leaderEmail: leader.email,
           leaderRegisterNumber: leader.registerNumber,

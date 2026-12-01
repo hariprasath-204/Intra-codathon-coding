@@ -62,7 +62,6 @@ export default function RegistrationsManagementPage() {
   const [addError, setAddError] = useState<string | null>(null);
 
   // Add form fields
-  const [newTeamName, setNewTeamName] = useState("");
   const [newCollegeName, setNewCollegeName] = useState(
     "Ayya Nadar Janaki Ammal College (Autonomous)"
   );
@@ -79,7 +78,7 @@ export default function RegistrationsManagementPage() {
   const [rawFileName, setRawFileName] = useState("");
   const [parsedTeamsPreview, setParsedTeamsPreview] = useState<
     {
-      teamName: string;
+      teamId?: string;
       collegeName: string;
       department: string;
       members: { name: string; registerNumber: string; email: string; mobile: string }[];
@@ -149,7 +148,6 @@ export default function RegistrationsManagementPage() {
 
   // Open Add Participant Modal initialized with configured member count
   const handleOpenAddModal = () => {
-    setNewTeamName("");
     setAddError(null);
 
     // Auto-calculate next sequential Team ID
@@ -189,8 +187,8 @@ export default function RegistrationsManagementPage() {
     e.preventDefault();
     setAddError(null);
 
-    if (!newTeamName.trim() || !newCollegeName.trim() || !newDepartment.trim()) {
-      setAddError("Please fill out Team Name, College, and Department.");
+    if (!autoTeamId.trim() || !newCollegeName.trim() || !newDepartment.trim()) {
+      setAddError("Please fill out Team ID, College, and Department.");
       return;
     }
 
@@ -209,10 +207,9 @@ export default function RegistrationsManagementPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "create",
-          teamName: newTeamName.trim(),
           collegeName: newCollegeName.trim(),
           department: newDepartment.trim(),
-          customTeamId: autoTeamId || undefined,
+          customTeamId: autoTeamId.trim().toUpperCase(),
           members: membersForm,
         }),
       });
@@ -223,7 +220,7 @@ export default function RegistrationsManagementPage() {
         await loadInitialData();
         fetchSelectedTeam(json.team.id);
         modalAlert(
-          `Team ${json.team.id} (${json.team.teamName}) registered successfully! Leader Roll Number "${json.team.leaderRegisterNumber}" is their password.`,
+          `Team ${json.team.id} registered successfully! Leader Roll Number "${json.team.leaderRegisterNumber}" is their password.`,
           "Team Registered",
           "info"
         );
@@ -240,9 +237,9 @@ export default function RegistrationsManagementPage() {
   // Download Sample CSV template
   const handleDownloadTemplate = () => {
     const csvContent =
-      "Team Name,College / Institution Name,Department,Member 1 Name,Member 1 Roll No,Member 1 Email,Member 1 Mobile,Member 2 Name,Member 2 Roll No,Member 2 Email,Member 2 Mobile\n" +
-      '"Phoenix Coders","Ayya Nadar Janaki Ammal College (Autonomous)","Department of Computer Applications (UG and PG)","John Doe","24MCA01","john@example.com","9876543210","Jane Smith","24MCA02","jane@example.com","9876543211"\n' +
-      '"Byte Wizards","Ayya Nadar Janaki Ammal College (Autonomous)","Department of Computer Applications (UG and PG)","Alex Ray","24MCA03","alex@example.com","9876543212","Emma Watson","24MCA04","emma@example.com","9876543213"';
+      "Team ID,College / Institution Name,Department,Member 1 Name,Member 1 Roll No,Member 1 Email,Member 1 Mobile,Member 2 Name,Member 2 Roll No,Member 2 Email,Member 2 Mobile\n" +
+      '"COD26-T01","Ayya Nadar Janaki Ammal College (Autonomous)","Department of Computer Applications (UG and PG)","John Doe","24MCA01","john@example.com","9876543210","Jane Smith","24MCA02","jane@example.com","9876543211"\n' +
+      '"COD26-T02","Ayya Nadar Janaki Ammal College (Autonomous)","Department of Computer Applications (UG and PG)","Alex Ray","24MCA03","alex@example.com","9876543212","Emma Watson","24MCA04","emma@example.com","9876543213"';
 
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -275,7 +272,7 @@ export default function RegistrationsManagementPage() {
         }
 
         const parsed: {
-          teamName: string;
+          teamId?: string;
           collegeName: string;
           department: string;
           members: { name: string; registerNumber: string; email: string; mobile: string }[];
@@ -291,7 +288,7 @@ export default function RegistrationsManagementPage() {
             return "";
           };
 
-          const teamName = getVal("team name", "team", "team_name", "squad name", "squad");
+          const teamId = getVal("team id", "team_id", "teamid", "id");
           const collegeName =
             getVal(
               "college / institution name",
@@ -345,9 +342,9 @@ export default function RegistrationsManagementPage() {
             }
           }
 
-          if (teamName) {
+          if (teamId || members.length > 0) {
             parsed.push({
-              teamName,
+              teamId: teamId ? teamId.toUpperCase() : undefined,
               collegeName,
               department,
               members,
@@ -356,7 +353,7 @@ export default function RegistrationsManagementPage() {
         }
 
         if (parsed.length === 0) {
-          setImportError("No valid teams found. Please ensure your file has 'Team Name' and member columns.");
+          setImportError("No valid teams found. Please ensure your file has 'Team ID' or member columns.");
           return;
         }
 
@@ -804,34 +801,21 @@ export default function RegistrationsManagementPage() {
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-cinzel font-semibold text-slate-300 mb-1">
-                      Team Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={newTeamName}
-                      onChange={(e) => setNewTeamName(e.target.value)}
-                      placeholder="e.g. Code Wizards"
-                      className="w-full px-3 py-2 rounded-lg bg-[#0c0e15] border border-[#c5a059]/40 text-[#ffd700] font-cinzel font-bold text-xs focus:outline-none focus:border-[#ffd700]"
-                    />
-                  </div>
-
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="block text-xs font-cinzel font-semibold text-slate-300 mb-1 flex items-center justify-between">
-                      <span>Team ID</span>
+                      <span>Team ID *</span>
                       <span className="text-[10px] text-emerald-400 font-mono font-bold flex items-center gap-1">
-                        <Sparkles className="w-3 h-3 text-[#ffd700]" /> AUTO-GENERATED
+                        <Sparkles className="w-3 h-3 text-[#ffd700]" /> AUTO-SUGGESTED (EDITABLE)
                       </span>
                     </label>
                     <input
                       type="text"
-                      readOnly
-                      disabled
+                      required
                       value={autoTeamId}
-                      className="w-full px-3 py-2 rounded-lg bg-[#06070a] border border-[#c5a059]/40 text-[#ffd700] font-mono text-xs font-bold uppercase cursor-not-allowed select-none shadow-inner tracking-wider"
-                      title="Team ID is automatically assigned by the system"
+                      onChange={(e) => setAutoTeamId(e.target.value.toUpperCase())}
+                      placeholder="e.g. COD26-T01"
+                      className="w-full px-3 py-2 rounded-lg bg-[#0c0e15] border border-[#c5a059]/40 text-[#ffd700] font-mono text-xs font-bold uppercase focus:outline-none focus:border-[#ffd700] tracking-wider"
+                      title="Enter or use auto-generated Team ID"
                     />
                   </div>
 
@@ -1088,7 +1072,7 @@ export default function RegistrationsManagementPage() {
                     <thead className="bg-[#121624] text-[#ffd700] font-cinzel text-[11px] uppercase border-b border-[#c5a059]/30 sticky top-0">
                       <tr>
                         <th className="p-2.5">#</th>
-                        <th className="p-2.5">Team Name</th>
+                        <th className="p-2.5">Team ID</th>
                         <th className="p-2.5">College</th>
                         <th className="p-2.5">Members</th>
                       </tr>
@@ -1097,7 +1081,7 @@ export default function RegistrationsManagementPage() {
                       {parsedTeamsPreview.map((t, idx) => (
                         <tr key={idx} className="hover:bg-white/5 font-mono text-[11px]">
                           <td className="p-2.5 text-[#e7ca7a] font-bold">{idx + 1}</td>
-                          <td className="p-2.5 text-white font-bold">{t.teamName}</td>
+                          <td className="p-2.5 text-[#ffd700] font-bold">{t.teamId || "AUTO"}</td>
                           <td className="p-2.5 text-slate-400 truncate max-w-[200px]">{t.collegeName}</td>
                           <td className="p-2.5 text-emerald-300">
                             {t.members.length > 0

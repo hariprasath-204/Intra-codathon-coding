@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import {
   getMasterConfigAsync,
   getTeamAsync,
-  getTeamTabSwitchCount,
-  getTeamCopyPasteCount,
+  getTabSwitchLogsAsync,
+  getCopyPasteLogsAsync,
   getAllAnnouncementsAsync,
 } from "@/lib/db-store";
 import { Announcement } from "@/types";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function GET(req: Request) {
   try {
@@ -37,11 +40,16 @@ export async function GET(req: Request) {
     const allAnnouncements: Announcement[] = await getAllAnnouncementsAsync();
 
     if (teamId) {
-      const team = await getTeamAsync(teamId);
+      const normalizedTeamId = teamId.trim().toLowerCase();
+      const team = await getTeamAsync(teamId.trim());
       if (team) {
         teamExamStatus = team.examStatus;
-        const tabSwitchCount = getTeamTabSwitchCount(teamId);
-        const copyPasteCount = getTeamCopyPasteCount(teamId);
+        const [tabLogs, pasteLogs] = await Promise.all([
+          getTabSwitchLogsAsync(team.id),
+          getCopyPasteLogsAsync(team.id),
+        ]);
+        const tabSwitchCount = tabLogs.length;
+        const copyPasteCount = pasteLogs.length;
 
         teamAnnouncements = allAnnouncements.filter((ann) => {
           if (ann.published === false) return false;
@@ -50,12 +58,20 @@ export async function GET(req: Request) {
           if (ann.target === "active" && team.examStatus === "in_progress") return true;
           if (ann.target === "tab_switched" && tabSwitchCount > 0) return true;
           if (ann.target === "copy_paste" && copyPasteCount > 0) return true;
-          if (ann.target === "specific" && ann.targetTeamId === teamId) return true;
+          if (
+            ann.target === "specific" &&
+            (ann.targetTeamId || "").trim().toLowerCase() === normalizedTeamId
+          )
+            return true;
           return false;
         });
       } else {
         teamAnnouncements = allAnnouncements.filter(
-          (ann) => ann.published !== false && ann.target === "all"
+          (ann) =>
+            ann.published !== false &&
+            (ann.target === "all" ||
+              (ann.target === "specific" &&
+                (ann.targetTeamId || "").trim().toLowerCase() === normalizedTeamId))
         );
       }
     } else {

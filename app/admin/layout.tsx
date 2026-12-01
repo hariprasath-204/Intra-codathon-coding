@@ -33,6 +33,7 @@ import {
   Shield,
   ShieldCheck,
   Crown,
+  AlertTriangle,
 } from "lucide-react";
 
 interface CurrentAdminUser {
@@ -49,6 +50,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const [isAuthorized, setIsAuthorized] = useState<boolean>(false);
   const [currentUser, setCurrentUser] = useState<CurrentAdminUser | null>(null);
+  const [isTimerZeroPendingAdmin, setIsTimerZeroPendingAdmin] = useState<boolean>(false);
+  const [isConcludingEvent, setIsConcludingEvent] = useState<boolean>(false);
+  const [adminGraceCountdown, setAdminGraceCountdown] = useState<number | null>(null);
 
   useEffect(() => {
     if (pathname === "/admin/login") {
@@ -100,6 +104,66 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     setIsAuthorized(true);
   }, [pathname, router]);
+
+  // Global Admin Monitor: Check if live event countdown reached 00:00
+  useEffect(() => {
+    if (!isAuthorized || pathname === "/admin/login") return;
+
+    const checkStatus = async () => {
+      try {
+        const res = await fetch("/api/exam/status", { cache: "no-store" });
+        const data = await res.json();
+        if (data.success) {
+          setIsTimerZeroPendingAdmin(Boolean(data.isLive && data.isExpired));
+        }
+      } catch (_) {}
+    };
+
+    checkStatus();
+    const interval = setInterval(checkStatus, 4000);
+    return () => clearInterval(interval);
+  }, [isAuthorized, pathname]);
+
+  useEffect(() => {
+    if (adminGraceCountdown === null || adminGraceCountdown <= 0) return;
+    const t = setInterval(() => {
+      setAdminGraceCountdown((prev) => (prev === null || prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [adminGraceCountdown]);
+
+  const handleGlobalConcludeWithGrace = async () => {
+    setIsConcludingEvent(true);
+    try {
+      const cfgRes = await fetch("/api/config", { cache: "no-store" });
+      const cfgData = await cfgRes.json();
+      const currentEvent = cfgData?.config?.event || {};
+      const nowIso = new Date().toISOString();
+      const res = await fetch("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          section: "event",
+          data: {
+            ...currentEvent,
+            status: "ended",
+            eventEndAt: nowIso,
+            examEndAt: nowIso,
+          },
+          reason: "Admin confirmed 00:00 conclusion with 1-minute grace period",
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setIsTimerZeroPendingAdmin(false);
+        setAdminGraceCountdown(60);
+      }
+    } catch (e) {
+      console.error("Failed to conclude event:", e);
+    } finally {
+      setIsConcludingEvent(false);
+    }
+  };
 
   if (pathname === "/admin/login") {
     return <>{children}</>;
@@ -258,6 +322,43 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       {/* Main Workspace with its OWN independent right-side scrollbar */}
       <main className="flex-1 h-full overflow-y-auto p-6 md:p-8 bg-[#06070a]/70 backdrop-blur-sm z-10">
+        {isTimerZeroPendingAdmin && pathname !== "/admin/event" && (
+          <div className="mb-6 p-4 rounded-2xl bg-rose-950/90 border-2 border-rose-500 shadow-[0_0_25px_rgba(244,63,94,0.35)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-pulse">
+            <div className="flex items-center gap-3">
+              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
+              <div className="text-xs text-rose-100">
+                <strong className="font-cinzel text-rose-200 uppercase tracking-wider block">
+                  Event Timer Reached 00:00 — Action Required
+                </strong>
+                <span>Click Yes to grant a 1-minute grace period to participants and conclude the event.</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={isConcludingEvent}
+              onClick={handleGlobalConcludeWithGrace}
+              className="shrink-0 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-cinzel font-bold text-xs uppercase tracking-wider shadow-lg transition-all"
+            >
+              {isConcludingEvent ? "Concluding..." : "Yes — Give 1 Min Grace & Conclude"}
+            </button>
+          </div>
+        )}
+        {adminGraceCountdown !== null && pathname !== "/admin/event" && (
+          <div
+            className={`mb-6 p-3.5 rounded-xl border text-xs font-cinzel font-bold flex items-center gap-2.5 ${
+              adminGraceCountdown > 0
+                ? "bg-amber-950/80 border-amber-500/60 text-amber-200"
+                : "bg-emerald-950/80 border-emerald-500/60 text-emerald-200"
+            }`}
+          >
+            <Clock className="w-4 h-4 shrink-0" />
+            <span>
+              {adminGraceCountdown > 0
+                ? `1-MINUTE GRACE PERIOD ACTIVE — TERMINALS SEALING IN 00:${String(adminGraceCountdown).padStart(2, "0")}`
+                : "1-MINUTE GRACE PERIOD COMPLETED — EVENT CONCLUDED"}
+            </span>
+          </div>
+        )}
         {children}
       </main>
     </div>

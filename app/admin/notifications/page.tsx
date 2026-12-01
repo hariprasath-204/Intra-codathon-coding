@@ -61,7 +61,7 @@ export default function NotificationManagementPage() {
   // Fetch announcements directly from Firebase API
   const fetchAnnouncements = async () => {
     try {
-      const res = await fetch("/api/admin/notifications");
+      const res = await fetch("/api/admin/notifications", { cache: "no-store" });
       const data = await res.json();
       if (data.success && Array.isArray(data.announcements)) {
         setAnnouncements(data.announcements);
@@ -80,9 +80,9 @@ export default function NotificationManagementPage() {
   // Fetch announcements, teams, and proctoring logs
   useEffect(() => {
     Promise.all([
-      fetch("/api/admin/notifications").then((r) => r.json()).catch(() => ({ announcements: [] })),
-      fetch("/api/admin/registrations").then((r) => r.json()).catch(() => ({ teams: [] })),
-      fetch("/api/admin/proctor").then((r) => r.json()).catch(() => ({ teamStats: [] })),
+      fetch("/api/admin/notifications", { cache: "no-store" }).then((r) => r.json()).catch(() => ({ announcements: [] })),
+      fetch("/api/admin/registrations", { cache: "no-store" }).then((r) => r.json()).catch(() => ({ teams: [] })),
+      fetch("/api/admin/proctor", { cache: "no-store" }).then((r) => r.json()).catch(() => ({ teamStats: [] })),
     ])
       .then(([annData, regData, procData]) => {
         if (annData.success && Array.isArray(annData.announcements)) {
