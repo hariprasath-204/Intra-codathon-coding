@@ -180,13 +180,6 @@ export function useFullscreenGate({
       isAltPressedRef.current = false;
       isMetaPressedRef.current = false;
 
-      // Wipe clipboard immediately to destroy any snipped screenshots
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText("");
-        }
-      } catch (_) {}
-
       if (stageRef.current === 2 && !isReleasedRef.current) {
         setIsBlurred(true);
         setIsFullscreen(false);
@@ -204,12 +197,6 @@ export function useFullscreenGate({
       isAltPressedRef.current = false;
       isMetaPressedRef.current = false;
 
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText("");
-        }
-      } catch (_) {}
-
       if (document.hidden && stageRef.current === 2 && !isReleasedRef.current) {
         setIsBlurred(true);
         setIsFullscreen(false);
@@ -222,15 +209,10 @@ export function useFullscreenGate({
       }
     };
 
-    // 4. Window Focus (When candidate returns, ensure clipboard is sterile)
+    // 4. Window Focus
     const handleFocus = () => {
       isAltPressedRef.current = false;
       isMetaPressedRef.current = false;
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText("");
-        }
-      } catch (_) {}
     };
 
     // 5. Block all prohibited shortcut keys (Ctrl + any key, Alt + any key, Win + Shift + S, PrtScn, Esc, F1-F12)
@@ -291,11 +273,6 @@ export function useFullscreenGate({
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText("");
-          }
-        } catch (_) {}
         return false;
       }
 
@@ -305,16 +282,11 @@ export function useFullscreenGate({
           e.preventDefault();
           e.stopPropagation();
           e.stopImmediatePropagation();
-          try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText("");
-            }
-          } catch (_) {}
           return false;
         }
       }
 
-      // --- F. Block PrintScreen (prtsrc) on keydown & wipe clipboard buffer ---
+      // --- F. Block PrintScreen (prtsrc) on keydown ---
       if (
         e.key === "PrintScreen" ||
         e.keyCode === 44 ||
@@ -324,11 +296,6 @@ export function useFullscreenGate({
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText("");
-          }
-        } catch (_) {}
         return false;
       }
 
@@ -371,21 +338,11 @@ export function useFullscreenGate({
         isMetaPressedRef.current = false;
         e.preventDefault();
         e.stopPropagation();
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText("");
-          }
-        } catch (_) {}
       }
 
       if (e.key === "PrintScreen" || e.keyCode === 44 || e.code === "PrintScreen") {
         e.preventDefault();
         e.stopPropagation();
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText("");
-          }
-        } catch (_) {}
       }
     };
 
