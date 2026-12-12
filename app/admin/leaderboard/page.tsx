@@ -61,21 +61,26 @@ export default function AdminLeaderboardPage() {
       "Team Name",
       "College Name",
       "100% Solved",
-      "Score (%)",
-      "Net Score (%)",
+      "Final Points (/10)",
       "Tests Passed",
       "Total Tests",
       "Total Finish Time",
-      "Question Solve Times",
+      "Question Solve Details",
       "Tab Switches",
       "Copy Pastes",
-      "Lines of Code (LOC)",
-      "Language",
     ];
 
     const rows = leaderboard.map((entry) => {
       const qTimingsStr = (entry.questionTimings || [])
-        .map((qt, idx) => `Q${idx + 1}: ${qt.timeTakenFormatted}`)
+        .map((qt, idx) => {
+          const extras = [
+            qt.linesOfCode !== undefined ? `${qt.linesOfCode} LOC` : null,
+            qt.language ? qt.language : null,
+          ]
+            .filter(Boolean)
+            .join(", ");
+          return `Q${idx + 1}: ${qt.timeTakenFormatted}${extras ? ` (${extras})` : ""}`;
+        })
         .join("; ");
 
       return [
@@ -85,15 +90,12 @@ export default function AdminLeaderboardPage() {
         `"${entry.collegeName.replace(/"/g, '""')}"`,
         entry.solved ? "YES" : "NO",
         entry.score,
-        entry.netScore !== undefined ? entry.netScore : entry.score,
         entry.testCasesPassed,
         entry.totalTestCases,
         `"${entry.totalFinishTimeFormatted || entry.timeTakenFormatted}"`,
         `"${qTimingsStr}"`,
         entry.tabSwitchCount,
         entry.copyPasteCount,
-        entry.linesOfCode,
-        entry.language,
       ].join(",");
     });
 
@@ -101,7 +103,7 @@ export default function AdminLeaderboardPage() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `codathan_2k26_official_leaderboard_${Date.now()}.csv`);
+    link.setAttribute("download", `intracodathon_2k26_leaderboard_${Date.now()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -153,7 +155,7 @@ export default function AdminLeaderboardPage() {
             Official Tournament Leaderboard &amp; Winner Determination
           </h1>
           <p className="text-xs text-slate-400 font-sans mt-1">
-            Deterministic Ranking Hierarchy: 1. 100% Solved Priority &bull; 2. Net Score &bull; 3. Total Tests Passed &bull; 4. Total Finish Time &bull; 5. Fair Play &bull; 6. LOC.
+            Deterministic Ranking Hierarchy: 1. 100% Solved Priority &bull; 2. Final Points (/10) &amp; Tests Passed &bull; 3. Total Finish Time &bull; 4. Fair Play &bull; 5. LOC.
           </p>
         </div>
 
@@ -213,10 +215,12 @@ export default function AdminLeaderboardPage() {
 
             <div className="mt-4 grid grid-cols-2 gap-2 pt-3 border-t border-[#ffd700]/20 text-xs font-mono">
               <div className="p-2 rounded bg-[#0c0e15] border border-[#c5a059]/30">
-                <span className="text-[10px] text-slate-400 font-sans block">Score &amp; Status</span>
-                <span className="text-[#ffd700] font-bold text-sm">{top1.score}%</span>
+                <span className="text-[10px] text-slate-400 font-sans block">Final Points</span>
+                <span className="text-[#ffd700] font-bold text-sm">
+                  {top1.score} / 10
+                </span>
                 <span className="text-[10px] text-emerald-400 block font-bold">
-                  {top1.solved ? "✦ ALL TESTS PASSED" : `${top1.testCasesPassed}/${top1.totalTestCases} Tests`}
+                  {top1.testCasesPassed}/{top1.totalTestCases} Tests
                 </span>
               </div>
               <div className="p-2 rounded bg-[#0c0e15] border border-[#c5a059]/30">
@@ -225,7 +229,7 @@ export default function AdminLeaderboardPage() {
                   {top1.totalFinishTimeFormatted || top1.timeTakenFormatted}
                 </span>
                 <span className="text-[10px] text-slate-400 block font-sans">
-                  {top1.linesOfCode} LOC &bull; {top1.language}
+                  Total Elapsed Time
                 </span>
               </div>
             </div>
@@ -269,8 +273,10 @@ export default function AdminLeaderboardPage() {
 
                 <div className="mt-4 grid grid-cols-2 gap-2 pt-3 border-t border-slate-700/50 text-xs font-mono">
                   <div className="p-2 rounded bg-[#0c0e15] border border-slate-800">
-                    <span className="text-[10px] text-slate-400 font-sans block">Score &amp; Tests</span>
-                    <span className="text-slate-200 font-bold text-sm">{top2.score}%</span>
+                    <span className="text-[10px] text-slate-400 font-sans block">Final Points</span>
+                    <span className="text-slate-200 font-bold text-sm">
+                      {top2.score} / 10
+                    </span>
                     <span className="text-[10px] text-emerald-400 block font-bold">
                       {top2.testCasesPassed}/{top2.totalTestCases} Tests
                     </span>
@@ -281,7 +287,7 @@ export default function AdminLeaderboardPage() {
                       {top2.totalFinishTimeFormatted || top2.timeTakenFormatted}
                     </span>
                     <span className="text-[10px] text-slate-400 block font-sans">
-                      {top2.linesOfCode} LOC &bull; {top2.language}
+                      Total Elapsed Time
                     </span>
                   </div>
                 </div>
@@ -328,8 +334,10 @@ export default function AdminLeaderboardPage() {
 
                 <div className="mt-4 grid grid-cols-2 gap-2 pt-3 border-t border-amber-900/40 text-xs font-mono">
                   <div className="p-2 rounded bg-[#0c0e15] border border-slate-800">
-                    <span className="text-[10px] text-slate-400 font-sans block">Score &amp; Tests</span>
-                    <span className="text-amber-200 font-bold text-sm">{top3.score}%</span>
+                    <span className="text-[10px] text-slate-400 font-sans block">Final Points</span>
+                    <span className="text-amber-200 font-bold text-sm">
+                      {top3.score} / 10
+                    </span>
                     <span className="text-[10px] text-emerald-400 block font-bold">
                       {top3.testCasesPassed}/{top3.totalTestCases} Tests
                     </span>
@@ -340,7 +348,7 @@ export default function AdminLeaderboardPage() {
                       {top3.totalFinishTimeFormatted || top3.timeTakenFormatted}
                     </span>
                     <span className="text-[10px] text-slate-400 block font-sans">
-                      {top3.linesOfCode} LOC &bull; {top3.language}
+                      Total Elapsed Time
                     </span>
                   </div>
                 </div>
@@ -389,20 +397,18 @@ export default function AdminLeaderboardPage() {
                 <th className="p-3.5 text-center w-14">Rank</th>
                 <th className="p-3.5">Squad &amp; College</th>
                 <th className="p-3.5 text-center">Status</th>
-                <th className="p-3.5 text-center">Score</th>
+                <th className="p-3.5 text-center">Points (/10)</th>
                 <th className="p-3.5 text-center">Tests Passed</th>
                 <th className="p-3.5 text-center">All Question Finish Time</th>
                 <th className="p-3.5 text-center">Individual Mission Times</th>
                 <th className="p-3.5 text-center">Fair Play Audit</th>
-                <th className="p-3.5 text-center">LOC</th>
-                <th className="p-3.5 text-center">Lang</th>
                 <th className="p-3.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#c5a059]/20 font-sans text-slate-300">
               {leaderboard.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="p-10 text-center text-slate-500 font-cinzel">
+                  <td colSpan={9} className="p-10 text-center text-slate-500 font-cinzel">
                     No evaluated tournament submissions available for ranking yet.
                   </td>
                 </tr>
@@ -443,11 +449,7 @@ export default function AdminLeaderboardPage() {
 
                         {/* Status */}
                         <td className="p-3.5 text-center">
-                          {entry.isDisqualified ? (
-                            <span className="px-2 py-0.5 rounded bg-rose-950/80 border border-rose-500 text-rose-300 text-[10px] font-bold">
-                              DISQUALIFIED
-                            </span>
-                          ) : entry.solved ? (
+                          {entry.solved ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10.5px] font-bold font-mono">
                               <CheckCircle2 className="w-3 h-3" />
                               100% SOLVED
@@ -459,14 +461,9 @@ export default function AdminLeaderboardPage() {
                           )}
                         </td>
 
-                        {/* Score */}
+                        {/* Points (/10) */}
                         <td className="p-3.5 text-center font-mono font-extrabold text-[#ffd700] text-sm">
-                          {entry.score}%
-                          {entry.netScore !== undefined && entry.netScore !== entry.score && (
-                            <span className="block text-[10px] text-amber-300 font-sans">
-                              Net: {entry.netScore}%
-                            </span>
-                          )}
+                          {entry.score} <span className="text-[11px] text-slate-400 font-normal">/ 10</span>
                         </td>
 
                         {/* Tests Passed */}
@@ -541,16 +538,6 @@ export default function AdminLeaderboardPage() {
                           </div>
                         </td>
 
-                        {/* LOC */}
-                        <td className="p-3.5 text-center font-mono text-cyan-300 font-bold">
-                          {entry.linesOfCode}
-                        </td>
-
-                        {/* Language */}
-                        <td className="p-3.5 text-center font-mono font-bold text-[11px] text-blue-300">
-                          {entry.language}
-                        </td>
-
                         {/* Action */}
                         <td className="p-3.5 text-right" onClick={(e) => e.stopPropagation()}>
                           <Link
@@ -566,7 +553,7 @@ export default function AdminLeaderboardPage() {
                       {/* Expandable Per-Question Breakdown Row */}
                       {isExpanded && entry.questionTimings && entry.questionTimings.length > 0 && (
                         <tr className="bg-[#090b14]/90 border-b border-[#c5a059]/30">
-                          <td colSpan={11} className="p-4 pl-14">
+                          <td colSpan={9} className="p-4 pl-14">
                             <div className="space-y-2">
                               <span className="text-[11px] font-cinzel font-bold text-[#ffd700] uppercase tracking-wider block">
                                 ✦ Detailed Question-by-Question Solve Metrics: {entry.teamName} ({entry.teamId})
@@ -591,6 +578,14 @@ export default function AdminLeaderboardPage() {
                                     <div className="pt-1 text-[11px] text-amber-300 flex items-center justify-between">
                                       <span>Solve Duration:</span>
                                       <strong className="text-white">{qt.timeTakenFormatted}</strong>
+                                    </div>
+                                    <div className="text-[11px] text-slate-400 flex items-center justify-between">
+                                      <span>Lines / Lang:</span>
+                                      <span className="text-cyan-300 font-semibold">
+                                        {qt.linesOfCode !== undefined ? `${qt.linesOfCode} LOC` : "—"}
+                                        {" • "}
+                                        <span className="text-blue-300">{qt.language || entry.language}</span>
+                                      </span>
                                     </div>
                                   </div>
                                 ))}

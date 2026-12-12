@@ -444,9 +444,13 @@ export default function ExamPage() {
 
   // Single debounced violation handler for fullscreen exits, window blurs, and tab switching
   const lastViolationTimeRef = useRef<number>(0);
+  const isExamReleasedRef = useRef<boolean>(false);
 
   const handleProctorViolation = useCallback(
     (eventType: string) => {
+      if (isExamReleasedRef.current) {
+        return;
+      }
       const now = Date.now();
       // Debounce window blur, visibility change, and fullscreen exit within 1200ms
       if (now - lastViolationTimeRef.current < 1200) {
@@ -491,6 +495,7 @@ export default function ExamPage() {
     let blurTimestamp = 0;
 
     const handleVisibilityChange = () => {
+      if (isExamReleasedRef.current) return;
       if (document.hidden) {
         blurTimestamp = Date.now();
         handleProctorViolation("tab_blur");
@@ -511,6 +516,7 @@ export default function ExamPage() {
     };
 
     const handleWindowBlur = () => {
+      if (isExamReleasedRef.current) return;
       blurTimestamp = Date.now();
       handleProctorViolation("window_blur");
     };
@@ -918,6 +924,7 @@ public class Main {
       // 5. Load next question
       const nextQ = questionsList.find((q) => q.id === nextQId);
       if (!nextQ) {
+        isExamReleasedRef.current = true;
         releaseAll();
         router.push("/exam/completed");
         return;
@@ -964,6 +971,10 @@ public class Main {
     });
 
     try {
+      // Stagger requests across 0-3000ms so 200+ terminals do not spike simultaneously
+      const jitterMs = Math.floor(Math.random() * 3000);
+      await new Promise((resolve) => setTimeout(resolve, jitterMs));
+
       // 1. Autosave last typed code
       await fetch("/api/exam/autosave", {
         method: "POST",
@@ -1017,6 +1028,7 @@ public class Main {
       // Automatically move to the next question after brief 1.5s delay
       setTimeout(() => {
         if (isFinal) {
+          isExamReleasedRef.current = true;
           releaseAll();
           router.push("/exam/completed");
         } else if (nextQ) {
@@ -1040,6 +1052,7 @@ public class Main {
 
       setTimeout(() => {
         if (isFinal) {
+          isExamReleasedRef.current = true;
           releaseAll();
           router.push("/exam/completed");
         } else if (nextQ) {
@@ -1093,6 +1106,10 @@ public class Main {
     });
 
     try {
+      // Stagger requests across 0-3000ms so 200+ terminals do not spike simultaneously
+      const jitterMs = Math.floor(Math.random() * 3000);
+      await new Promise((resolve) => setTimeout(resolve, jitterMs));
+
       // 1. Autosave last typed code
       await fetch("/api/exam/autosave", {
         method: "POST",
@@ -1242,6 +1259,7 @@ public class Main {
       const nextQ = questionsList[currentIdx + 1];
 
       if (!nextQ) {
+        isExamReleasedRef.current = true;
         sessionStorage.setItem("codathan_completion", JSON.stringify(data));
         releaseAll();
         router.push("/exam/completed");
@@ -1272,6 +1290,10 @@ public class Main {
     });
 
     try {
+      // Stagger requests across 0-3000ms so 200+ terminals do not spike simultaneously
+      const jitterMs = Math.floor(Math.random() * 3000);
+      await new Promise((resolve) => setTimeout(resolve, jitterMs));
+
       // 1. Autosave latest code on time expiry
       const tId = teamId || sessionStorage.getItem("codathan_team_id") || "";
       if (activeQuestionId && sourceCode) {
@@ -1539,7 +1561,7 @@ public class Main {
         <div className="max-w-4xl mx-auto w-full text-center space-y-3 relative z-10 pt-4">
           <div className="ww-category-badge">✦ STAGE 1: EXAMINATION BRIEFING &amp; PROTOCOLS ✦</div>
           <h1 className="text-3xl sm:text-5xl font-cinzel font-extrabold text-[#ffd700] drop-shadow-[0_2px_15px_rgba(255,215,0,0.7)]">
-            NATIONAL LEVEL CODATHAN 2k26 Terminal Access
+            ONE DAY INTRACODATHON 2k26 Terminal Access
           </h1>
           <div className="text-xs sm:text-sm font-sans max-w-2xl mx-auto space-y-0.5 pt-1">
             <div className="text-[#ffd700] font-cinzel font-bold">
@@ -1591,16 +1613,8 @@ public class Main {
               <span>STRICT ENVIRONMENT PROCTORING ACTIVE</span>
             </div>
             <p className="text-xs text-amber-100/90 leading-relaxed font-sans font-medium">
-              Do not switch tabs or apps. Violations are recorded.
+              Do not switch tabs or apps. Tab switches are recorded for proctor audit.
             </p>
-            <div className="p-3.5 rounded-lg bg-[#0c0e15]/90 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-              <span className="text-slate-300 font-sans">
-                Maximum Allowed Violations: <strong className="text-amber-400 font-mono font-bold">{MAX_ALLOWED_VIOLATIONS}</strong>
-              </span>
-              <span className="text-[11px] text-amber-300/80 font-sans">
-                Exceeding limit flags squad for proctor review &amp; disqualification
-              </span>
-            </div>
           </div>
 
           {/* Browser Error Notice */}
@@ -1697,9 +1711,9 @@ public class Main {
             </div>
 
             <div className="p-3.5 rounded-lg bg-[#0c0e15] border border-[#c5a059]/30 flex items-center justify-between text-xs font-mono">
-              <span className="text-slate-400">Recorded Violations:</span>
-              <span className={`font-bold ${tabSwitchCount >= MAX_ALLOWED_VIOLATIONS ? "text-rose-400" : "text-[#ffd700]"}`}>
-                {tabSwitchCount} / {MAX_ALLOWED_VIOLATIONS}
+              <span className="text-slate-400">Tab Switches Recorded:</span>
+              <span className="font-bold text-[#ffd700]">
+                {tabSwitchCount}
               </span>
             </div>
 
@@ -2168,6 +2182,7 @@ public class Main {
                           <button
                             type="button"
                             onClick={() => {
+                              isExamReleasedRef.current = true;
                               releaseAll();
                               router.push("/exam/completed");
                             }}

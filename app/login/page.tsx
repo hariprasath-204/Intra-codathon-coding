@@ -29,9 +29,12 @@ export default function LoginPage() {
   const [deviceId, setDeviceId] = useState<string>("");
 
   useEffect(() => {
-    // Lock body overflow so no scrollbar ever appears on the login screen
+    // Lock html and body overflow so no scrollbar ever appears on the login screen
     if (typeof document !== "undefined") {
+      document.documentElement.style.overflow = "hidden";
+      document.documentElement.style.overscrollBehavior = "none";
       document.body.style.overflow = "hidden";
+      document.body.style.overscrollBehavior = "none";
     }
 
     let id = localStorage.getItem("codathan_device_id");
@@ -60,7 +63,10 @@ export default function LoginPage() {
 
     return () => {
       if (typeof document !== "undefined") {
+        document.documentElement.style.overflow = "";
+        document.documentElement.style.overscrollBehavior = "";
         document.body.style.overflow = "";
+        document.body.style.overscrollBehavior = "";
       }
     };
   }, []);
@@ -126,9 +132,9 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="fixed inset-0 w-screen h-screen overflow-hidden flex flex-col justify-center items-center py-4 px-4 bg-transparent select-none z-10">
+    <div className="fixed inset-0 w-screen h-[100dvh] overflow-hidden flex flex-col justify-center items-center py-2 px-4 bg-transparent select-none z-20">
       {/* 1. Prestige Header & College Branding */}
-      <div className="text-center space-y-2 mb-4 z-10 w-full max-w-4xl mx-auto shrink-0">
+      <div className="text-center space-y-1.5 mb-2.5 z-10 w-full max-w-4xl mx-auto shrink-0">
         <div className="inline-flex flex-col items-center justify-center px-6 sm:px-10 py-2 sm:py-2.5 rounded-2xl border-2 border-[#ffd700]/60 bg-gradient-to-b from-[#161c2e]/98 via-[#0e1220]/98 to-[#080a14]/98 backdrop-blur-xl shadow-[0_0_25px_rgba(255,215,0,0.22)] text-center space-y-1">
           <span className="font-cinzel text-xs sm:text-sm md:text-base font-black uppercase tracking-wider text-[#ffd700] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
             AYYA NADAR JANAKI AMMAL COLLEGE (AUTONOMOUS)
@@ -192,7 +198,7 @@ export default function LoginPage() {
       <div className="w-full max-w-5xl xl:max-w-6xl relative flex items-center justify-center z-10">
         <div className="relative w-full flex flex-col lg:block items-center justify-center">
           {/* Left Column: Harry Guide Avatar + Speech Bubble */}
-          <div className="lg:absolute lg:left-2 xl:left-8 lg:top-1/2 lg:-translate-y-1/2 flex flex-col items-center justify-center select-none space-y-2 mb-4 lg:mb-0 z-20">
+          <div className="hidden lg:flex lg:absolute lg:left-2 xl:left-8 lg:top-1/2 lg:-translate-y-1/2 flex-col items-center justify-center select-none space-y-2 z-20">
             {/* Speech bubble */}
             <div className="relative w-full max-w-[230px] bg-gradient-to-br from-[#181d30]/95 via-[#0e111d]/98 to-[#090b14]/98 border border-[#ffd700]/60 rounded-2xl p-3 shadow-[0_10px_30px_rgba(0,0,0,0.8),0_0_20px_rgba(255,215,0,0.2)] text-left backdrop-blur-md">
               <div className="flex items-center justify-between text-[11px] font-cinzel font-bold text-[#ffd700] tracking-wider pb-1 border-b border-[#c5a059]/30">
@@ -223,7 +229,7 @@ export default function LoginPage() {
           </div>
 
           {/* Centered Arena Gateway Form Card */}
-          <div className="w-full max-w-md mx-auto relative rounded-2xl bg-[#0b0e1cee]/92 border-2 border-[#c5a059]/45 backdrop-blur-2xl p-5 sm:p-6 space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.95),0_0_35px_rgba(197,160,89,0.18)] z-10">
+          <div className="w-full max-w-md mx-auto relative rounded-2xl bg-[#0b0e1cee]/92 border-2 border-[#c5a059]/45 backdrop-blur-2xl p-4 sm:p-5 space-y-3 shadow-[0_20px_50px_rgba(0,0,0,0.95),0_0_35px_rgba(197,160,89,0.18)] z-10">
             {/* Ornate Gold Filigree Corners */}
             <span className="absolute top-2.5 left-3 text-[#ffd700]/70 font-cinzel text-xs select-none pointer-events-none">
               ✦
@@ -249,7 +255,7 @@ export default function LoginPage() {
               <span className="h-[1px] w-10 bg-gradient-to-l from-transparent to-[#ffd700]" />
             </div>
 
-            <form onSubmit={handleLogin} className="space-y-4">
+            <form onSubmit={handleLogin} className="space-y-3">
               {/* Input 1: Assigned Team ID */}
               <div className="space-y-1">
                 <label className="flex items-center justify-between font-cinzel text-xs font-bold text-[#e7ca7a] tracking-wider">

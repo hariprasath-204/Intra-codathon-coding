@@ -1,6 +1,6 @@
 # Cloud Firestore Schema Documentation
 
-CODATHAN 2K27 uses a structured, normalized data model designed to prevent race conditions during high concurrency.
+ONE DAY INTRACODATHON 2k26 uses a structured, normalized data model designed to prevent race conditions during high concurrency.
 
 ## Collections & Documents
 

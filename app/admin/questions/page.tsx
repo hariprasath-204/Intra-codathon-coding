@@ -92,9 +92,6 @@ export default function QuestionManagementPage() {
   const [starterCpp, setStarterCpp] = useState<string>(DEFAULT_CPP_STARTER);
   const [starterJava, setStarterJava] = useState<string>(DEFAULT_JAVA_STARTER);
 
-  // Points
-  const [points, setPoints] = useState<number>(10);
-
   // Multi-Testcases: Visible / Sample
   const [sampleTestCases, setSampleTestCases] = useState<SampleCaseItem[]>([
     { id: "s-1", input: "", expectedOutput: "", explanation: "", isHidden: false },
@@ -153,7 +150,6 @@ export default function QuestionManagementPage() {
     setDescription("");
     setStarterCpp(DEFAULT_CPP_STARTER);
     setStarterJava(DEFAULT_JAVA_STARTER);
-    setPoints(10);
     setSampleTestCases([
       { id: "s-1", input: "", expectedOutput: "", explanation: "", isHidden: false },
     ]);
@@ -176,7 +172,6 @@ export default function QuestionManagementPage() {
 
     setStarterCpp(q.starterCode?.cpp || DEFAULT_CPP_STARTER);
     setStarterJava(q.starterCode?.java || DEFAULT_JAVA_STARTER);
-    setPoints(q.points || 10);
 
     // Multi sample test cases
     if (Array.isArray(q.sampleTestCases) && q.sampleTestCases.length > 0) {
@@ -333,7 +328,6 @@ export default function QuestionManagementPage() {
         roundName,
         difficulty,
         description: description.trim(),
-        points: Number(points) || 10,
         starterCode: {
           cpp: starterCpp,
           java: starterJava,
@@ -408,32 +402,27 @@ export default function QuestionManagementPage() {
   const handleDownloadJsonTemplate = () => {
     const sample = [
       {
-        title: "Check Even or Odd Number",
+        title: "",
         roundId: rounds[0]?.id || "round-1",
         roundName: rounds[0]?.name || "Round 1",
         difficulty: "Easy",
-        points: 10,
-        description: "Given an integer N, evaluate whether it is even or odd.",
-        inputFormat: "A single line containing an integer N.",
-        outputFormat: 'Print "Even" if N is even, otherwise print "Odd".',
+        description: "",
+        starterCode: {
+          cpp: "",
+          java: ""
+        },
         sampleTestCases: [
           {
-            input: "4",
-            expectedOutput: "Even",
-            explanation: "4 is divisible by 2 with no remainder."
+            input: "",
+            expectedOutput: ""
           }
         ],
         hiddenTestCases: [
           {
-            input: "7",
-            expectedOutput: "Odd",
-            weight: 100
+            input: "",
+            expectedOutput: ""
           }
-        ],
-        starterCode: {
-          cpp: "#include <iostream>\nusing namespace std;\nint main() {\n    int n;\n    if (cin >> n) cout << (n % 2 == 0 ? \"Even\" : \"Odd\") << endl;\n    return 0;\n}",
-          java: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        System.out.println(n % 2 == 0 ? \"Even\" : \"Odd\");\n    }\n}"
-        }
+        ]
       }
     ];
 
@@ -691,19 +680,22 @@ export default function QuestionManagementPage() {
             </div>
           </div>
 
-          {/* Points */}
+          {/* Total Test Cases */}
           <div>
             <label className="block text-xs font-bold text-[#e7ca7a] font-cinzel mb-1.5 uppercase tracking-wider">
-              Points Awarded
+              Total Test Cases
             </label>
-            <input
-              type="number"
-              min={1}
-              max={100}
-              value={points}
-              onChange={(e) => setPoints(parseInt(e.target.value) || 10)}
-              className="w-32 px-3 py-2 rounded-xl bg-[#06070a] border border-[#c5a059]/40 text-[#ffd700] text-sm font-mono font-bold focus:border-[#ffd700] focus:ring-1 focus:ring-[#ffd700]/30 focus:outline-none transition-all shadow-inner"
-            />
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="number"
+                readOnly
+                value={sampleTestCases.length + hiddenTestCases.length}
+                className="w-32 px-3 py-2 rounded-xl bg-[#06070a] border border-[#c5a059]/40 text-[#ffd700] text-sm font-mono font-bold focus:outline-none cursor-default shadow-inner"
+              />
+              <span className="text-xs text-slate-400 font-sans">
+                {sampleTestCases.length} Visible + {hiddenTestCases.length} Hidden (Evaluated)
+              </span>
+            </div>
           </div>
 
           {/* Multi-TestCase Section */}
@@ -780,19 +772,6 @@ export default function QuestionManagementPage() {
                           className="w-full px-3 py-1.5 rounded-lg bg-[#0c0e15] border border-[#c5a059]/30 text-emerald-300 text-xs font-mono focus:border-[#ffd700] focus:outline-none"
                         />
                       </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-400 mb-1 font-cinzel">
-                        Explanation (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={tc.explanation || ""}
-                        onChange={(e) => updateSampleTestCase(idx, "explanation", e.target.value)}
-                        placeholder="e.g. Because nums[0] + nums[1] == 9, we return [0, 1]."
-                        className="w-full px-3 py-1.5 rounded-lg bg-[#0c0e15] border border-slate-700/80 text-slate-200 text-xs font-mono focus:border-[#ffd700] focus:outline-none"
-                      />
                     </div>
                   </div>
                 ))}
@@ -871,22 +850,6 @@ export default function QuestionManagementPage() {
                           className="w-full px-3 py-1.5 rounded-lg bg-[#0c0e15] border border-rose-500/40 text-white text-xs font-mono focus:border-rose-400 focus:outline-none"
                         />
                       </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <label className="text-[11px] font-semibold text-slate-400 font-cinzel">
-                        Case Points / Weight:
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={100}
-                        value={tc.weight !== undefined ? tc.weight : 100}
-                        onChange={(e) =>
-                          updateHiddenTestCase(idx, "weight", parseInt(e.target.value) || 0)
-                        }
-                        className="w-24 px-2 py-1 rounded bg-[#0c0e15] border border-rose-500/30 text-rose-300 text-xs font-mono font-bold focus:border-rose-400 focus:outline-none"
-                      />
                     </div>
                   </div>
                 ))}

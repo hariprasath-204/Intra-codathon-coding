@@ -37,6 +37,7 @@ export function useFullscreenGate({
 
   const isAltPressedRef = useRef(false);
   const isMetaPressedRef = useRef(false);
+  const isReleasedRef = useRef(false);
 
   // Check browser API support on client mount
   useEffect(() => {
@@ -53,6 +54,7 @@ export function useFullscreenGate({
 
   // Request Fullscreen and Keyboard Lock (Must be invoked directly by user gesture click)
   const enterFullscreen = useCallback(async (): Promise<boolean> => {
+    isReleasedRef.current = false;
     setErrorMessage(null);
     setIsBlurred(false);
     if (typeof document === "undefined") return false;
@@ -124,6 +126,8 @@ export function useFullscreenGate({
   const releaseAll = useCallback(() => {
     if (typeof window === "undefined" || typeof document === "undefined") return;
 
+    // Mark as released BEFORE exiting fullscreen so intentional completion doesn't trigger a violation
+    isReleasedRef.current = true;
     isAltPressedRef.current = false;
     isMetaPressedRef.current = false;
 
@@ -164,8 +168,8 @@ export function useFullscreenGate({
         }
       } else {
         setIsFullscreen(false);
-        // User exited fullscreen: increase flag value
-        if (stageRef.current === 2) {
+        // User exited fullscreen: increase flag value only if exam was not intentionally released
+        if (stageRef.current === 2 && !isReleasedRef.current) {
           onViolationRef.current?.("fullscreen_exit");
         }
       }
@@ -183,7 +187,7 @@ export function useFullscreenGate({
         }
       } catch (_) {}
 
-      if (stageRef.current === 2) {
+      if (stageRef.current === 2 && !isReleasedRef.current) {
         setIsBlurred(true);
         setIsFullscreen(false);
         if (document.fullscreenElement) {
@@ -206,7 +210,7 @@ export function useFullscreenGate({
         }
       } catch (_) {}
 
-      if (document.hidden && stageRef.current === 2) {
+      if (document.hidden && stageRef.current === 2 && !isReleasedRef.current) {
         setIsBlurred(true);
         setIsFullscreen(false);
         if (document.fullscreenElement) {

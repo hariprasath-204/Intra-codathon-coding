@@ -77,7 +77,7 @@ export async function GET() {
       eventStatus: config.event?.status || "ready",
       durationMinutes: config.event?.durationMinutes || 120,
       targetTeams: config.general?.statTeamsCount || "34+",
-      eventName: config.general?.eventName || "NATIONAL LEVEL CODATHAN 2k26",
+      eventName: config.general?.eventName || "ONE DAY INTRACODATHON 2k26",
       institution:
         config.general?.institutionName ||
         "Ayya Nadar Janaki Ammal College (Autonomous)",

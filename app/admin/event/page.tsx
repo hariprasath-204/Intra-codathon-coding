@@ -165,7 +165,7 @@ export default function EventManagementPage() {
     let message = `Are you sure you want to ${label} the event? This affects all participating teams in real-time.`;
 
     if (status === "live") {
-      message = `Start NATIONAL LEVEL CODATHAN 2k26 now? This will launch the synchronized ${mins}-minute countdown across all participant terminals simultaneously.`;
+      message = `Start ONE DAY INTRACODATHON 2k26 now? This will launch the synchronized ${mins}-minute countdown across all participant terminals simultaneously.`;
     } else if (status === "ended") {
       message = `Are you sure you want to END the event? Active participant terminals will be given a 1-minute grace period before being sealed and redirected to the Ended page.`;
     }

@@ -24,6 +24,18 @@ export default function SubmissionsEvaluationPage() {
   const [isReevaluatingAll, setIsReevaluatingAll] = useState<boolean>(false);
   const [reevaluatingSubId, setReevaluatingSubId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [selectedTeamId, setSelectedTeamId] = useState<string>("ALL");
+
+  const uniqueTeams = Array.from(
+    new Map(
+      submissions.map((s) => [s.teamId, { id: s.teamId, name: s.teamName || s.teamId }])
+    ).values()
+  ).sort((a, b) => a.id.localeCompare(b.id));
+
+  const filteredSubmissions =
+    selectedTeamId === "ALL"
+      ? submissions
+      : submissions.filter((s) => s.teamId === selectedTeamId);
 
   const fetchSubmissions = async () => {
     try {
@@ -121,7 +133,22 @@ export default function SubmissionsEvaluationPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            value={selectedTeamId}
+            onChange={(e) => setSelectedTeamId(e.target.value)}
+            className="px-3 py-1.5 rounded-lg bg-[#0c0e15] border border-[#c5a059]/40 text-xs text-white font-semibold focus:border-[#ffd700] focus:outline-none"
+          >
+            <option value="ALL">
+              All Teams ({uniqueTeams.length})
+            </option>
+            {uniqueTeams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} ({t.id})
+              </option>
+            ))}
+          </select>
+
           <Button
             variant="outline"
             size="sm"
@@ -162,14 +189,16 @@ export default function SubmissionsEvaluationPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800 text-slate-200">
-            {submissions.length === 0 ? (
+            {filteredSubmissions.length === 0 ? (
               <tr>
                 <td colSpan={8} className="p-8 text-center text-slate-500">
-                  No final submissions evaluated yet. Teams submit solutions before 120-minute deadline.
+                  {selectedTeamId === "ALL"
+                    ? "No final submissions evaluated yet. Teams submit solutions before 120-minute deadline."
+                    : `No submissions found for team ${selectedTeamId}.`}
                 </td>
               </tr>
             ) : (
-              submissions.map((sub) => (
+              filteredSubmissions.map((sub) => (
                 <tr key={sub.id} className="hover:bg-slate-800/40 transition-colors">
                   <td className="p-3.5 font-mono font-bold text-cyan-400">
                     {sub.id}

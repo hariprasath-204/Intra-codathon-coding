@@ -1,6 +1,6 @@
 # OnlineCompiler.io Execution Setup Guide
 
-CODATHAN 2K27 uses the official **OnlineCompiler.io** Piston execution engine for live C++ and Java compiling.
+ONE DAY INTRACODATHON 2k26 uses the official **OnlineCompiler.io** Piston execution engine for live C++ and Java compiling.
 
 ## Official Endpoint
 ```

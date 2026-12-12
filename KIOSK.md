@@ -1,6 +1,6 @@
 # High-Security Examination Kiosk Lockdown Guide
 
-This document provides deployment instructions for running the **CODATHAN 2K27** examination terminal in hardened Kiosk mode.
+This document provides deployment instructions for running the **ONE DAY INTRACODATHON 2k26** examination terminal in hardened Kiosk mode.
 
 While client-side web browser APIs (`requestFullscreen()`, `navigator.keyboard.lock()`, `keydown` and `contextmenu` event traps) prevent standard in-browser shortcuts (such as `F12`, `Ctrl+W`, `Ctrl+T`, `Ctrl+N`, `Ctrl+U`, `Ctrl+Shift+I/J`), operating system level shortcuts (`Alt+Tab`, Windows Key, Task Manager `Ctrl+Alt+Del`) can only be enforced at the OS / Kiosk level.
 

@@ -106,8 +106,8 @@ function cleanForFirestore<T>(data: T): any {
 // Default Master Configuration
 const defaultMasterConfig: MasterEventConfig = {
   event: {
-    name: "NATIONAL LEVEL CODATHAN 2k26",
-    description: "National Level Collegiate Coding Championship",
+    name: "ONE DAY INTRACODATHON 2k26",
+    description: "One Day IntraCodathon Coding Championship",
     date: "2026-12-10",
     registrationOpenAt: "2026-11-01T09:00:00",
     registrationCloseAt: "2026-12-09T18:00:00",
@@ -140,7 +140,7 @@ const defaultMasterConfig: MasterEventConfig = {
     provider: "Official Biometric Neural Embedding Service",
   },
   examination: {
-    title: "NATIONAL LEVEL CODATHAN 2k26 Grand Finals",
+    title: "ONE DAY INTRACODATHON 2k26 Grand Finals",
     description: "Algorithmic Problem Solving & Optimization Network",
     durationMinutes: 120,
     allowCodeEditingAfterSubmit: false,
@@ -217,7 +217,7 @@ const defaultMasterConfig: MasterEventConfig = {
     leaderboard: true,
     participantNotifications: true,
     maintenanceMode: false,
-    maintenanceMessage: "The NATIONAL LEVEL CODATHAN 2k26 Portal is undergoing scheduled server updates. Please stand by.",
+    maintenanceMessage: "The ONE DAY INTRACODATHON 2k26 Portal is undergoing scheduled server updates. Please stand by.",
   },
   announcements: [],
   security: {
@@ -228,7 +228,7 @@ const defaultMasterConfig: MasterEventConfig = {
     adminSessionTimeoutMinutes: 120,
   },
   general: {
-    eventName: "NATIONAL LEVEL CODATHAN 2k26",
+    eventName: "ONE DAY INTRACODATHON 2k26",
     institutionName: "Ayya Nadar Janaki Ammal College (Autonomous)",
     departmentName: "Department of Computer Applications (MCA)",
     location: "Sivakasi - 626124, Tamil Nadu, India",
@@ -239,11 +239,11 @@ const defaultMasterConfig: MasterEventConfig = {
     timezone: "Asia/Kolkata (IST)",
 
     // Hero Section Defaults
-    heroBadge: "✦ NATIONAL LEVEL CODATHON ✦",
+    heroBadge: "✦ ONE DAY INTRACODATHON ✦",
     eventDateString: "DECEMBER 10, 2026 • 120 MINUTES",
     countdownTargetIso: "2026-12-10T09:30:00+05:30",
     heroDescription:
-      "Welcome to the official NATIONAL LEVEL CODATHAN 2k26 examination and competitive programming arena. Two-member teams battle on a single computer under strict live biometric scrutiny.",
+      "Welcome to the official ONE DAY INTRACODATHON 2k26 examination and competitive programming arena. Two-member teams battle on a single computer under strict live biometric scrutiny.",
     countdownTitle: "✦ THE GREAT TOURNAMENT COMMENCES IN ✦",
 
     // Quick Stats Defaults
@@ -263,7 +263,7 @@ const defaultMasterConfig: MasterEventConfig = {
     featuresBadge: "COMPETITION BLUEPRINT",
     featuresTitle: "Master Tournament Features",
     featuresSubtitle:
-      "Engineered exclusively for fair, synchronized, and tamper-proof inter-collegiate competitive programming.",
+      "Engineered exclusively for fair, synchronized, and tamper-proof intra-collegiate competitive programming.",
     features: [
       {
         title: "Team of Exactly 2",
@@ -324,7 +324,7 @@ const defaultMasterConfig: MasterEventConfig = {
 
     // Arena Ready CTA
     ctaBadge: "ARENA READY",
-    ctaTitle: "Are You Ready for NATIONAL LEVEL CODATHAN 2k26?",
+    ctaTitle: "Are You Ready for ONE DAY INTRACODATHON 2k26?",
     ctaSubtitle:
       "Ensure your 2-member squad is registered and ready to enter the live arena.",
 
@@ -579,6 +579,13 @@ let configCacheTimestamp = 0;
 const CONFIG_CACHE_TTL_MS = 2500;
 const teamCacheTimestamps = new Map<string, number>();
 const TEAM_CACHE_TTL_MS = 3000;
+let announcementsCacheTimestamp = 0;
+const LOGS_CACHE_TTL_MS = 3000;
+let copyPasteCacheTimestamp = 0;
+let tabSwitchCacheTimestamp = 0;
+let questionsCacheTimestamp = 0;
+let roundsCacheTimestamp = 0;
+const STATIC_DATA_CACHE_TTL_MS = 5000;
 
 export async function getMasterConfigAsync(): Promise<MasterEventConfig> {
   const now = Date.now();
@@ -595,13 +602,20 @@ export async function getMasterConfigAsync(): Promise<MasterEventConfig> {
     }
   }
 
-  // Normalize all legacy NL- prefixes to NATIONAL LEVEL
+  // Normalize all legacy NL- / NATIONAL LEVEL prefixes to ONE DAY INTRACODATHON
   const normalizeNl = (s?: string): string =>
-    s ? s.replace(/\bNL\s*-\s*/gi, "NATIONAL LEVEL ").replace(/\bNL\s+/gi, "NATIONAL LEVEL ") : "";
+    s
+      ? s
+          .replace(/\bNL\s*[-\s]\s*(?:DEBUGGING|CODATHON|CODATHAN)\b/gi, "ONE DAY INTRACODATHON")
+          .replace(/\bNL\s*-\s*/gi, "ONE DAY INTRACODATHON ")
+          .replace(/\bNL\s+/gi, "ONE DAY INTRACODATHON ")
+          .replace(/\bNATIONAL\s+LEVEL\s+(?:DEBUGGING|CODATHON|CODATHAN)\b/gi, "ONE DAY INTRACODATHON")
+          .replace(/\bNATIONAL\s+LEVEL\b/gi, "ONE DAY INTRACODATHON")
+      : "";
 
   if (appStore.config.general) {
     if (appStore.config.general.eventName) {
-      appStore.config.general.eventName = normalizeNl(appStore.config.general.eventName) || "NATIONAL LEVEL CODATHAN 2k26";
+      appStore.config.general.eventName = normalizeNl(appStore.config.general.eventName) || "ONE DAY INTRACODATHON 2k26";
     }
     if (appStore.config.general.heroDescription) {
       appStore.config.general.heroDescription = normalizeNl(appStore.config.general.heroDescription);
@@ -626,10 +640,10 @@ export async function getMasterConfigAsync(): Promise<MasterEventConfig> {
     }
   }
   if (appStore.config.event?.name) {
-    appStore.config.event.name = normalizeNl(appStore.config.event.name) || "NATIONAL LEVEL CODATHAN 2k26";
+    appStore.config.event.name = normalizeNl(appStore.config.event.name) || "ONE DAY INTRACODATHON 2k26";
   }
   if (appStore.config.examination?.title) {
-    appStore.config.examination.title = normalizeNl(appStore.config.examination.title) || "NATIONAL LEVEL CODATHAN 2k26 Grand Finals";
+    appStore.config.examination.title = normalizeNl(appStore.config.examination.title) || "ONE DAY INTRACODATHON 2k26 Grand Finals";
   }
 
   if (!Array.isArray(appStore.config.announcements)) {
@@ -944,7 +958,8 @@ export function getActiveQuestion(): Question | undefined {
 }
 
 export async function getAllQuestionsAsync(): Promise<Question[]> {
-  if (db) {
+  const now = Date.now();
+  if (db && (!questionsCacheTimestamp || now - questionsCacheTimestamp > STATIC_DATA_CACHE_TTL_MS)) {
     try {
       const snap = await getDocs(collection(db, "questions"));
       const fresh = new Map<string, Question>();
@@ -957,6 +972,7 @@ export async function getAllQuestionsAsync(): Promise<Question[]> {
         }
       }
       appStore.questions = fresh;
+      questionsCacheTimestamp = now;
     } catch (e) {
       console.error("Firestore getAllQuestionsAsync error:", e);
     }
@@ -984,6 +1000,7 @@ export async function getPublishedQuestionsAsync(): Promise<Question[]> {
 
 export async function saveQuestionAsync(q: Question): Promise<void> {
   appStore.questions.set(q.id, q);
+  questionsCacheTimestamp = Date.now();
   if (db) {
     try {
       await setDoc(doc(db, "questions", q.id), cleanForFirestore(q), { merge: true });
@@ -996,6 +1013,7 @@ export async function saveQuestionAsync(q: Question): Promise<void> {
 
 export async function deleteQuestionAsync(id: string): Promise<void> {
   appStore.questions.delete(id);
+  questionsCacheTimestamp = Date.now();
   if (db) {
     try {
       await deleteDoc(doc(db, "questions", id));
@@ -1013,7 +1031,8 @@ export function getQuestionForParticipant(question: Question): Omit<Question, "h
 
 // Round helpers (Persisted in Firebase Firestore)
 export async function getAllRoundsAsync(): Promise<Round[]> {
-  if (db) {
+  const now = Date.now();
+  if (db && (!roundsCacheTimestamp || now - roundsCacheTimestamp > STATIC_DATA_CACHE_TTL_MS)) {
     try {
       const snap = await getDocs(collection(db, "rounds"));
       const freshRounds = new Map<string, Round>();
@@ -1026,6 +1045,7 @@ export async function getAllRoundsAsync(): Promise<Round[]> {
         }
       }
       appStore.rounds = freshRounds;
+      roundsCacheTimestamp = now;
     } catch (e) {
       console.error("Firestore getAllRoundsAsync error:", e);
     }
@@ -1035,6 +1055,7 @@ export async function getAllRoundsAsync(): Promise<Round[]> {
 
 export async function saveRoundAsync(round: Round): Promise<void> {
   appStore.rounds.set(round.id, round);
+  roundsCacheTimestamp = Date.now();
   if (db) {
     try {
       await setDoc(doc(db, "rounds", round.id), cleanForFirestore(round), { merge: true });
@@ -1047,6 +1068,7 @@ export async function saveRoundAsync(round: Round): Promise<void> {
 
 export async function deleteRoundAsync(id: string): Promise<void> {
   appStore.rounds.delete(id);
+  roundsCacheTimestamp = Date.now();
   if (db) {
     try {
       await deleteDoc(doc(db, "rounds", id));
@@ -1059,7 +1081,8 @@ export async function deleteRoundAsync(id: string): Promise<void> {
 
 // Announcements / Notifications helpers (Full CRUD persisted directly in Firebase Firestore)
 export async function getAllAnnouncementsAsync(): Promise<Announcement[]> {
-  if (db) {
+  const now = Date.now();
+  if (db && (!announcementsCacheTimestamp || now - announcementsCacheTimestamp > LOGS_CACHE_TTL_MS)) {
     try {
       // Fetch directly from dedicated 'announcements' Firestore collection (single source of truth)
       const snap = await getDocs(collection(db, "announcements"));
@@ -1073,6 +1096,7 @@ export async function getAllAnnouncementsAsync(): Promise<Announcement[]> {
       }
       list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       appStore.config.announcements = list;
+      announcementsCacheTimestamp = now;
       return list;
     } catch (e) {
       console.error("Firestore getAllAnnouncementsAsync error:", e);
@@ -1263,7 +1287,8 @@ export function recordCopyPasteLog(log: Omit<CopyPasteLog, "id">): CopyPasteLog 
 
 export async function getCopyPasteLogsAsync(teamId?: string): Promise<CopyPasteLog[]> {
   if (!appStore.copyPasteLogs) appStore.copyPasteLogs = [];
-  if (db) {
+  const now = Date.now();
+  if (db && (!copyPasteCacheTimestamp || now - copyPasteCacheTimestamp > LOGS_CACHE_TTL_MS)) {
     try {
       const snap = await getDocs(collection(db, "copyPasteLogs"));
       const logs: CopyPasteLog[] = [];
@@ -1281,6 +1306,7 @@ export async function getCopyPasteLogsAsync(teamId?: string): Promise<CopyPasteL
           }
         }
       }
+      copyPasteCacheTimestamp = now;
     } catch (e) {}
   }
   const all = [...appStore.copyPasteLogs].sort((a, b) => b.timestamp - a.timestamp);
@@ -1318,7 +1344,8 @@ export function recordTabSwitchLog(log: Omit<TabSwitchLog, "id">): TabSwitchLog 
 
 export async function getTabSwitchLogsAsync(teamId?: string): Promise<TabSwitchLog[]> {
   if (!appStore.tabSwitchLogs) appStore.tabSwitchLogs = [];
-  if (db) {
+  const now = Date.now();
+  if (db && (!tabSwitchCacheTimestamp || now - tabSwitchCacheTimestamp > LOGS_CACHE_TTL_MS)) {
     try {
       const snap = await getDocs(collection(db, "tabSwitchLogs"));
       const logs: TabSwitchLog[] = [];
@@ -1335,6 +1362,7 @@ export async function getTabSwitchLogsAsync(teamId?: string): Promise<TabSwitchL
           }
         }
       }
+      tabSwitchCacheTimestamp = now;
     } catch (e) {}
   }
   const all = [...appStore.tabSwitchLogs].sort((a, b) => b.timestamp - a.timestamp);
@@ -1584,6 +1612,8 @@ export async function reEvaluateSubmissionAsync(
       passedCount: evaluated.passedCount || 0,
       totalTests: evaluated.totalHiddenTests || 0,
       score: evaluated.score || 0,
+      linesOfCode: evaluated.linesOfCode || 0,
+      language: (sub.language || "CPP").toUpperCase(),
     };
     await saveTeamAsync(team);
   }

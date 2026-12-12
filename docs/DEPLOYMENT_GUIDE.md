@@ -1,4 +1,4 @@
-# Vercel Deployment Guide for CODATHAN 2K27
+# Vercel Deployment Guide for ONE DAY INTRACODATHON 2k26
 
 ## Prerequisites
 - Node.js 18+ or 20+

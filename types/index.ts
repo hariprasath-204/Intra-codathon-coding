@@ -45,6 +45,8 @@ export interface QuestionTiming {
   passedCount?: number;
   totalTests?: number;
   score?: number;
+  linesOfCode?: number;
+  language?: string;
 }
 
 export interface Team {

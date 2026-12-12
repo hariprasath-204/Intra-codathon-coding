@@ -1,4 +1,4 @@
-# CODATHAN 2K27 - API Documentation
+# ONE DAY INTRACODATHON 2k26 - API Documentation
 
 All sensitive operations, biometric evaluation, and compiler communication pass strictly through server-side Next.js route handlers.
 

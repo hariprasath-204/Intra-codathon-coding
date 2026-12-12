@@ -116,7 +116,7 @@ export default function InstructionsPage() {
   const [isExamGateOpen, setIsExamGateOpen] = useState(true);
   const [rulesBadge, setRulesBadge] = useState("✦ CODING EXAMINATION DECREES ✦");
   const [rulesTitle, setRulesTitle] = useState("Rules & Protocols");
-  const [eventName, setEventName] = useState("NATIONAL LEVEL CODATHAN 2k26");
+  const [eventName, setEventName] = useState("ONE DAY INTRACODATHON 2k26");
   const [ruleSections, setRuleSections] = useState<RuleSection[]>([]);
 
   useEffect(() => {
@@ -153,7 +153,12 @@ export default function InstructionsPage() {
           if (g.rulesTitle) setRulesTitle(g.rulesTitle);
           if (g.eventName) {
             setEventName(
-              g.eventName.replace(/\bNL\s*-\s*/gi, "NATIONAL LEVEL ").replace(/\bNL\s+/gi, "NATIONAL LEVEL ")
+              g.eventName
+                .replace(/\bNL\s*[-\s]\s*(?:DEBUGGING|CODATHON|CODATHAN)\b/gi, "ONE DAY INTRACODATHON")
+                .replace(/\bNL\s*-\s*/gi, "ONE DAY INTRACODATHON ")
+                .replace(/\bNL\s+/gi, "ONE DAY INTRACODATHON ")
+                .replace(/\bNATIONAL\s+LEVEL\s+(?:DEBUGGING|CODATHON|CODATHAN)\b/gi, "ONE DAY INTRACODATHON")
+                .replace(/\bNATIONAL\s+LEVEL\b/gi, "ONE DAY INTRACODATHON")
             );
           }
           if (Array.isArray(g.rulesSections) && g.rulesSections.length > 0) {
@@ -264,7 +269,7 @@ export default function InstructionsPage() {
             )}
           </div>
           <span className="text-xs sm:text-sm text-slate-200 leading-relaxed font-sans font-medium">
-            Both team members agree to follow all rules of <strong className="text-[#ffd700]">NATIONAL LEVEL CODATHAN 2k26</strong>.
+            Both team members agree to follow all rules of <strong className="text-[#ffd700]">{eventName || "ONE DAY INTRACODATHON 2k26"}</strong>.
           </span>
         </label>
 

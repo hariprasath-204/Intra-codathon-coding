@@ -1,6 +1,6 @@
 # Cloudinary Student Photo Setup Guide
 
-CODATHAN 2K27 uses Cloudinary for student registration photographs.
+ONE DAY INTRACODATHON 2k26 uses Cloudinary for student registration photographs.
 
 ## Configuration Parameters
 In `.env.local`:

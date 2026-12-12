@@ -77,13 +77,19 @@ export async function executeCodeOnProvider(
     run_timeout: Math.max(3000, timeoutMs),
   };
 
-  const totalKeys = configuredApiKeys.length;
+  const keysSnapshot = [...configuredApiKeys];
+  const totalKeys = keysSnapshot.length;
+  const startIndex = activeKeyIndex % totalKeys;
+  // Round-robin: advance activeKeyIndex immediately so concurrent requests distribute evenly
+  activeKeyIndex = (startIndex + 1) % totalKeys;
+
   let attempts = 0;
   let lastErrorResult: ExecutionResult | null = null;
 
-  // Multi-key automatic failover loop
+  // Multi-key round-robin + automatic failover loop
   while (attempts < totalKeys) {
-    const currentKey = configuredApiKeys[activeKeyIndex];
+    const keyIndex = (startIndex + attempts) % totalKeys;
+    const currentKey = keysSnapshot[keyIndex];
     attempts++;
 
     const controller = new AbortController();
@@ -106,14 +112,12 @@ export async function executeCodeOnProvider(
       // Check for Rate Limit (HTTP 429) or Quota Reached (HTTP 402, 403)
       if (res.status === 429 || res.status === 402 || res.status === 403) {
         console.warn(
-          `[OnlineCompiler] Key #${activeKeyIndex + 1} (${maskApiKey(currentKey)}) reached limit (HTTP ${res.status}). Automatically rotating to next key in array...`
+          `[OnlineCompiler] Key #${keyIndex + 1} (${maskApiKey(currentKey)}) reached limit (HTTP ${res.status}). Automatically rotating to next key in array...`
         );
-        // Advance to next API key in the array
-        activeKeyIndex = (activeKeyIndex + 1) % configuredApiKeys.length;
 
         lastErrorResult = {
           stdout: "",
-          stderr: `Compiler API key #${activeKeyIndex === 0 ? configuredApiKeys.length : activeKeyIndex} rate limit reached. Auto-switching to next key...`,
+          stderr: `Compiler API key #${keyIndex + 1} rate limit reached. Auto-switching to next key...`,
           exitCode: 429,
           status: "provider_unavailable",
           error: "Rate limit reached on compiler service key.",
@@ -146,9 +150,8 @@ export async function executeCodeOnProvider(
           data.message.toLowerCase().includes("limit reached"))
       ) {
         console.warn(
-          `[OnlineCompiler] Key #${activeKeyIndex + 1} reached limit in response body (${data.message}). Auto-switching...`
+          `[OnlineCompiler] Key #${keyIndex + 1} reached limit in response body (${data.message}). Auto-switching...`
         );
-        activeKeyIndex = (activeKeyIndex + 1) % configuredApiKeys.length;
         if (attempts < totalKeys) {
           continue;
         }
@@ -169,15 +172,27 @@ export async function executeCodeOnProvider(
       // Check run result
       const run = data.run || {};
       const stdout = run.stdout || "";
-      const stderr = run.stderr || "";
+      let stderr = run.stderr || "";
       const exitCode = run.code !== undefined ? run.code : 0;
       const executionTimeMs = run.wall_time || run.cpu_time || 0;
 
       let status: ExecutionResult["status"] = "success";
-      if (run.signal === "SIGKILL" || run.signal === "SIGXCPU" || exitCode === 137) {
+      if (
+        run.status === "TO" ||
+        run.signal === "SIGKILL" ||
+        run.signal === "SIGXCPU" ||
+        exitCode === 124 ||
+        exitCode === 137
+      ) {
         status = "timed_out";
+        if (!stderr) {
+          stderr = run.message || "Time limit exceeded (possible infinite loop).";
+        }
       } else if (exitCode !== 0 || (stderr && !stdout)) {
         status = "runtime_error";
+        if (!stderr && run.message) {
+          stderr = run.message;
+        }
       }
 
       return {

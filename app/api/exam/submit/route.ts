@@ -233,6 +233,8 @@ export async function POST(req: Request) {
         passedCount: evaluated.passedCount || 0,
         totalTests: evaluated.totalHiddenTests || 0,
         score: evaluated.score || 0,
+        linesOfCode: evaluated.linesOfCode || 0,
+        language: langToSubmit.toUpperCase(),
       };
 
       // Save to official submissions store (Menu 12 & Menu 14 Leaderboard)

@@ -1,4 +1,4 @@
-# CODATHAN 2K27 - Quality Assurance & Testing Guide
+# ONE DAY INTRACODATHON 2k26 - Quality Assurance & Testing Guide
 
 This guide details the end-to-end verification workflows for all 32 core platform modules.
 
@@ -59,7 +59,7 @@ node scripts/test-java.mjs
 
 ### Test 6: Dynamic Watermark
 - Inspect problem panel:
-  - Verify translucent diagonal watermark displays: `CODATHAN 2K27 | ${teamId} | ${participantId} | #${sessionId}`.
+  - Verify translucent diagonal watermark displays: `ONE DAY INTRACODATHON 2k26 | ${teamId} | ${participantId} | #${sessionId}`.
   - Watermark overlay has `pointer-events: none` allowing text selection.
   - Watermark does NOT obscure Monaco Editor or console.
 

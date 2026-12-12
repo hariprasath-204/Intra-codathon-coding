@@ -1,7 +1,7 @@
-# Firebase Setup Guide for CODATHAN 2K27
+# Firebase Setup Guide for ONE DAY INTRACODATHON 2k26
 
 ## 1. Overview
-CODATHAN 2K27 integrates **Firebase Authentication**, **Cloud Firestore**, and **Firebase Storage** to manage team credentials, live autosave snapshots, exam timers, and biometric verification logs.
+ONE DAY INTRACODATHON 2k26 integrates **Firebase Authentication**, **Cloud Firestore**, and **Firebase Storage** to manage team credentials, live autosave snapshots, exam timers, and biometric verification logs.
 
 ## 2. Setting Up Firebase Project
 1. Visit the [Firebase Console](https://console.firebase.google.com/).

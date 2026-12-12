@@ -50,7 +50,7 @@ export default function ExamEndedPage() {
               Event Ended
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto font-sans leading-relaxed">
-              NATIONAL LEVEL CODATHAN 2k26 has concluded. All submissions are archived &amp; sealed, and security restrictions are released.
+              ONE DAY INTRACODATHON 2k26 has concluded. All submissions are archived &amp; sealed, and security restrictions are released.
             </p>
           </div>
 
