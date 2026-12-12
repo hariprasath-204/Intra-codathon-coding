@@ -15,7 +15,7 @@ export const EVENT_RULES: RuleSectionItem[] = [
     id: 2,
     title: "Contest Structure",
     points: [
-      "The codeathon consists of 3 rounds, and each round contains 3 questions.",
+      "The codeathon consists of Totally 5 questions.",
       "The organizer will present the problem statement for each question. Teams must read it carefully, understand it, and solve it.",
     ],
   },
