@@ -18,8 +18,10 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  FileText,
 } from "lucide-react";
 import { LeaderboardEntry } from "@/types";
+import { downloadLeaderboardPdf } from "@/lib/leaderboard-pdf";
 
 export default function AdminLeaderboardPage() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
@@ -160,6 +162,16 @@ export default function AdminLeaderboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => downloadLeaderboardPdf(leaderboard)}
+            disabled={leaderboard.length === 0}
+            className="btn-ww-secondary !py-2 !px-3.5 text-xs flex items-center gap-1.5 disabled:opacity-50"
+            title="Download leaderboard PDF (Team ID, Rounds Point, Final Score /10)"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#ffd700]" />
+            <span>EXPORT PDF</span>
+          </button>
+
           <button
             onClick={exportCSV}
             disabled={leaderboard.length === 0}
