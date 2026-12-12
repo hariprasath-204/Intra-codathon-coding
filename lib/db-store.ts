@@ -240,7 +240,7 @@ const defaultMasterConfig: MasterEventConfig = {
     decreeSubtitle: "AYYA NADAR JANAKI AMMAL COLLEGE • SIVAKASI",
     rulesList: [
       "1. Team Rules: Each team may have a maximum of 2 members. Only one PC or laptop is permitted per team. All registered team members must collaborate exclusively on the designated workstation. Use of extra devices, mobile phones, or outside help (other teams, online sources, or AI tools) is not permitted unless the organizers allow it.",
-      "2. Contest Structure: The codeathon consists of 3 rounds, and each round contains 3 questions. The organizer will present the problem statement for each question. Teams must read it carefully, understand it, and solve it.",
+      "2. Contest Structure: The codeathon consists of Totally 5 questions. The organizer will present the problem statement for each question. Teams must read it carefully, understand it, and solve it.",
       "3. Question Selection Rules: Teams may select any one question from the current round. Once a question is selected, the team cannot switch to another question until the current one is completed. A question is complete only when the submitted code passes all test cases.",
       "4. Coding Rules: Only C++ or Java is permitted. Teams must choose one and write their code in it. Teams must save their code manually. The organizers are not responsible for any loss of unsaved code.",
       "5. Sample Test Cases and Console Rules: Each problem page displays Sample Test Cases (Sample Input and Sample Output). Each Sample Input has a 'Use' button that automatically fills that input into Custom Input (stdin). Teams may also type custom input. After running code, compare Output Console with Sample Output.",
@@ -451,18 +451,18 @@ function mergeMasterConfig(base: MasterEventConfig, remote: Partial<MasterEventC
     menus: Array.isArray(remote.menus)
       ? remote.menus
       : remote.menus && typeof remote.menus === "object"
-      ? (Object.values(remote.menus) as any)
-      : base.menus,
+        ? (Object.values(remote.menus) as any)
+        : base.menus,
     announcements: Array.isArray(remote.announcements)
       ? remote.announcements
       : remote.announcements && typeof remote.announcements === "object"
-      ? (Object.values(remote.announcements) as any)
-      : base.announcements,
+        ? (Object.values(remote.announcements) as any)
+        : base.announcements,
     adminUsers: Array.isArray(remote.adminUsers)
       ? remote.adminUsers
       : remote.adminUsers && typeof remote.adminUsers === "object"
-      ? (Object.values(remote.adminUsers) as any)
-      : base.adminUsers,
+        ? (Object.values(remote.adminUsers) as any)
+        : base.adminUsers,
   };
 }
 
@@ -478,10 +478,10 @@ export function getMasterConfig(): MasterEventConfig {
           appStore.config = mergeMasterConfig(defaultMasterConfig, remoteData);
         } else {
           // Seed master config into Firestore
-          setDoc(doc(db, "config", "master"), cleanForFirestore(appStore.config), { merge: true }).catch(() => {});
+          setDoc(doc(db, "config", "master"), cleanForFirestore(appStore.config), { merge: true }).catch(() => { });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     // Sync teams from Firestore
     getDocs(collection(db, "teams"))
@@ -493,7 +493,7 @@ export function getMasterConfig(): MasterEventConfig {
           }
         });
       })
-      .catch(() => {});
+      .catch(() => { });
   }
   if (!Array.isArray(appStore.config.announcements)) {
     if (appStore.config.announcements && typeof appStore.config.announcements === "object") {
@@ -542,11 +542,11 @@ export async function getMasterConfigAsync(): Promise<MasterEventConfig> {
   const normalizeNl = (s?: string): string =>
     s
       ? s
-          .replace(/\bNL\s*[-\s]\s*(?:DEBUGGING|CODATHON|CODATHAN)\b/gi, "ONE DAY INTRACODATHON")
-          .replace(/\bNL\s*-\s*/gi, "ONE DAY INTRACODATHON ")
-          .replace(/\bNL\s+/gi, "ONE DAY INTRACODATHON ")
-          .replace(/\bNATIONAL\s+LEVEL\s+(?:DEBUGGING|CODATHON|CODATHAN)\b/gi, "ONE DAY INTRACODATHON")
-          .replace(/\bNATIONAL\s+LEVEL\b/gi, "ONE DAY INTRACODATHON")
+        .replace(/\bNL\s*[-\s]\s*(?:DEBUGGING|CODATHON|CODATHAN)\b/gi, "ONE DAY INTRACODATHON")
+        .replace(/\bNL\s*-\s*/gi, "ONE DAY INTRACODATHON ")
+        .replace(/\bNL\s+/gi, "ONE DAY INTRACODATHON ")
+        .replace(/\bNATIONAL\s+LEVEL\s+(?:DEBUGGING|CODATHON|CODATHAN)\b/gi, "ONE DAY INTRACODATHON")
+        .replace(/\bNATIONAL\s+LEVEL\b/gi, "ONE DAY INTRACODATHON")
       : "";
 
   if (appStore.config.general) {
@@ -571,7 +571,7 @@ export async function getMasterConfigAsync(): Promise<MasterEventConfig> {
           doc(db, "config", "master"),
           { general: { rulesBadge: "✦ CODING EXAMINATION DECREES ✦", rulesTitle: "Rules & Protocols" } },
           { merge: true }
-        ).catch(() => {});
+        ).catch(() => { });
       }
     }
   }
@@ -714,7 +714,7 @@ export function recordAuditLog(log: Omit<AuditLog, "id" | "timestamp">): void {
 
   // Persist audit log to Firebase Firestore
   if (db) {
-    addDoc(collection(db, "auditLogs"), cleanForFirestore(newLog)).catch(() => {});
+    addDoc(collection(db, "auditLogs"), cleanForFirestore(newLog)).catch(() => { });
   }
 }
 
@@ -733,7 +733,7 @@ export function getTeam(teamId: string): Team | undefined {
           appStore.teams.set(teamId, t);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }
   return appStore.teams.get(teamId);
 }
@@ -821,7 +821,7 @@ export function getAllTeams(): Team[] {
           }
         });
       })
-      .catch(() => {});
+      .catch(() => { });
   }
   return Array.from(appStore.teams.values()).sort((a, b) => b.createdAt - a.createdAt);
 }
@@ -1102,7 +1102,7 @@ export function getCodeDraft(teamId: string, questionId?: string, language?: str
           appStore.drafts.set(genericKey, snap.data() as CodeDraft);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }
   const genericDraft = appStore.drafts.get(genericKey);
   if (genericDraft) {
@@ -1199,7 +1199,7 @@ export async function getCopyPasteLogsAsync(teamId?: string): Promise<CopyPasteL
         }
       }
       copyPasteCacheTimestamp = now;
-    } catch (e) {}
+    } catch (e) { }
   }
   const all = [...appStore.copyPasteLogs].sort((a, b) => b.timestamp - a.timestamp);
   return teamId ? all.filter((l) => l.teamId === teamId) : all;
@@ -1255,7 +1255,7 @@ export async function getTabSwitchLogsAsync(teamId?: string): Promise<TabSwitchL
         }
       }
       tabSwitchCacheTimestamp = now;
-    } catch (e) {}
+    } catch (e) { }
   }
   const all = [...appStore.tabSwitchLogs].sort((a, b) => b.timestamp - a.timestamp);
   return teamId ? all.filter((l) => l.teamId === teamId) : all;
@@ -1288,7 +1288,7 @@ export async function getAllSubmissionsAsync(includeAll: boolean = false): Promi
           appStore.submissions.set(item.id, item);
         }
       });
-    } catch (e) {}
+    } catch (e) { }
   }
   const all = Array.from(appStore.submissions.values()).sort((a, b) => b.submittedAt - a.submittedAt);
   // Return 100% passed submissions, or auto-submitted submissions where at least one testcase passed
@@ -1317,7 +1317,7 @@ export async function getAllTestCaseRunsAsync(): Promise<Submission[]> {
           appStore.testCaseRuns.set(item.id, item);
         }
       });
-    } catch (e) {}
+    } catch (e) { }
   }
 
   // Combine testcase_runs with all submissions so Test Case & Code Results has complete historical visibility
@@ -1426,7 +1426,7 @@ export async function evaluateSubmission(
     if (db) {
       try {
         await deleteDoc(doc(db, "submissions", submission.id));
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 
