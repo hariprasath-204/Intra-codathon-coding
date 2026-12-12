@@ -25,6 +25,7 @@ yarn-error.log*
 
 # local env files
 .env
+.env1
 .env*.local
 ALL_API_KEYS.md
 

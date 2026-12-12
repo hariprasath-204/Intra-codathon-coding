@@ -30,73 +30,9 @@ import {
 } from "firebase/firestore";
 import { DEFAULT_ROUNDS, DEFAULT_QUESTIONS } from "./default-questions";
 import { clearSession } from "./session-lock";
+import { EVENT_RULES } from "@/config/rules";
 
-export const DEFAULT_RULE_SECTIONS: RuleSectionItem[] = [
-  {
-    id: 1,
-    title: "Team Rules",
-    points: [
-      "Each team may have a maximum of 2 members.",
-      "Only one PC or laptop is permitted per team.",
-      "All registered team members must collaborate exclusively on the designated workstation.",
-      "Use of extra devices, mobile phones, or outside help (other teams, online sources, or AI tools) is not permitted unless the organizers allow it.",
-    ],
-  },
-  {
-    id: 2,
-    title: "Contest Structure",
-    points: [
-      "The codeathon consists of 3 rounds, and each round contains 3 questions.",
-      "The organizer will present the problem statement for each question. Teams must read it carefully, understand it, and solve it.",
-    ],
-  },
-  {
-    id: 3,
-    title: "Question Selection Rules",
-    points: [
-      "Teams may select any one question from the current round.",
-      "Once a question is selected, the team cannot switch to another question until the current one is completed.",
-      "A question is complete only when the submitted code passes all test cases.",
-    ],
-  },
-  {
-    id: 4,
-    title: "Coding Rules",
-    points: [
-      "Only C++ or Java is permitted. Teams must choose one and write their code in it.",
-      "Teams must save their code manually. The organizers are not responsible for any loss of unsaved code.",
-    ],
-  },
-  {
-    id: 5,
-    title: "Sample Test Cases and Console Rules",
-    points: [
-      "Each problem page displays Sample Test Cases, divided into two parts: Sample Input and Sample Output.",
-      'Each Sample Input has a "Use" button. Clicking it automatically fills that input into the Custom Input (stdin) console, so teams do not need to type it manually.',
-      "Teams may also type their own custom input into the Custom Input console to test their code.",
-      "After running the code, the result appears in the Output Console. Teams must compare it with the Sample Output shown on the page.",
-    ],
-  },
-  {
-    id: 6,
-    title: "Submission Rules",
-    points: [
-      "Teams should submit the code only after the output matches the sample output.",
-      "After submission, the system checks the code against hidden test cases in the background.",
-      "If all test cases pass, the team may move on to the next question.",
-      "If any test case fails, the team cannot move on and must continue working on the same question until it passes.",
-    ],
-  },
-  {
-    id: 7,
-    title: "Discipline and Fair Play",
-    points: [
-      "Any malpractice, including copying, sharing code, or tampering with the system, may lead to warning, penalty, or disqualification.",
-      "Teams must follow the instructions of the coordinators and volunteers at all times.",
-      "The decision of the organizing committee and judges is final and binding.",
-    ],
-  },
-];
+export const DEFAULT_RULE_SECTIONS: RuleSectionItem[] = EVENT_RULES;
 
 // Helper to remove undefined fields which Firestore rejects
 function cleanForFirestore<T>(data: T): any {
@@ -728,53 +664,9 @@ export function updateMasterConfig(
   return appStore.config;
 }
 
-// Contest Rules management in Firebase Firestore
+// Contest Rules served directly from local config/rules.ts (instant load, no slow Firestore reads)
 export async function getContestRulesAsync(): Promise<RuleSectionItem[]> {
-  if (db) {
-    try {
-      // 1. Fetch from dedicated Firestore rules document
-      const rulesDoc = await getDoc(doc(db, "rules", "contest_rules"));
-      if (rulesDoc.exists()) {
-        const data = rulesDoc.data();
-        if (Array.isArray(data?.sections) && data.sections.length > 0) {
-          return data.sections as RuleSectionItem[];
-        }
-      }
-
-      // 2. Fetch from master config in Firestore
-      const masterDoc = await getDoc(doc(db, "config", "master"));
-      if (masterDoc.exists()) {
-        const mData = masterDoc.data() as Partial<MasterEventConfig>;
-        if (Array.isArray(mData?.general?.rulesSections) && mData.general.rulesSections.length > 0) {
-          return mData.general.rulesSections as RuleSectionItem[];
-        }
-      }
-
-      // 3. First time seeding to Firebase Firestore
-      await setDoc(
-        doc(db, "rules", "contest_rules"),
-        {
-          sections: cleanForFirestore(DEFAULT_RULE_SECTIONS),
-          updatedAt: Date.now(),
-        },
-        { merge: true }
-      );
-
-      await setDoc(
-        doc(db, "config", "master"),
-        {
-          general: {
-            rulesSections: cleanForFirestore(DEFAULT_RULE_SECTIONS),
-          },
-        },
-        { merge: true }
-      );
-    } catch (e) {
-      console.error("Firestore getContestRulesAsync error:", e);
-    }
-  }
-
-  return appStore.config.general?.rulesSections || DEFAULT_RULE_SECTIONS;
+  return EVENT_RULES;
 }
 
 export async function saveContestRulesAsync(sections: RuleSectionItem[]): Promise<void> {
@@ -1656,19 +1548,23 @@ export async function reEvaluateAllSubmissionsAsync(): Promise<{ count: number; 
 
 // Reset Event (Wipes submissions, evaluations, leaderboard timings, testcase results, copy-paste logs, tab switches, and session locks, while STRICTLY PRESERVING teams/members, questions, rounds, and core settings)
 export async function resetEventAsync(): Promise<{ success: boolean; message: string }> {
-  // 1. Reset Master Configuration event state to 'waiting'
-  if (!appStore.config) {
-    appStore.config = defaultMasterConfig;
-  }
+  // 1. Load latest config from Firestore first so API keys and other settings are strictly preserved
+  await getMasterConfigAsync();
   appStore.config.event.status = "waiting";
   appStore.config.event.eventStartAt = "";
   appStore.config.event.eventEndAt = "";
   appStore.config.event.examStartAt = "";
   appStore.config.event.examEndAt = "";
+  configCacheTimestamp = Date.now();
 
   if (db) {
     try {
-      await setDoc(doc(db, "config", "master"), cleanForFirestore(appStore.config), { merge: true });
+      // Only update the event lifecycle fields so apiKeys, general, and timerSettings are never touched
+      await setDoc(
+        doc(db, "config", "master"),
+        { event: cleanForFirestore(appStore.config.event) },
+        { merge: true }
+      );
     } catch (e) {
       console.error("Failed to update config in Firestore on reset:", e);
     }

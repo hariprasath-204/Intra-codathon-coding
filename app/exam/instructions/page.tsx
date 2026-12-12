@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { siteConfig } from "@/config/site";
+import { EVENT_RULES } from "@/config/rules";
 import {
   Users,
   Layers,
@@ -117,7 +118,7 @@ export default function InstructionsPage() {
   const [rulesBadge, setRulesBadge] = useState("✦ CODING EXAMINATION DECREES ✦");
   const [rulesTitle, setRulesTitle] = useState("Rules & Protocols");
   const [eventName, setEventName] = useState("ONE DAY INTRACODATHON 2k26");
-  const [ruleSections, setRuleSections] = useState<RuleSection[]>([]);
+  const [ruleSections, setRuleSections] = useState<RuleSection[]>(EVENT_RULES);
 
   useEffect(() => {
     const teamId = sessionStorage.getItem("codathan_team_id") || localStorage.getItem("codathan_team_id");
@@ -161,19 +162,6 @@ export default function InstructionsPage() {
                 .replace(/\bNATIONAL\s+LEVEL\b/gi, "ONE DAY INTRACODATHON")
             );
           }
-          if (Array.isArray(g.rulesSections) && g.rulesSections.length > 0) {
-            setRuleSections(g.rulesSections);
-          }
-        }
-      })
-      .catch(() => {});
-
-    // 3. Fetch contest rules directly from Firebase Firestore rules collection
-    fetch("/api/exam/rules")
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.success && Array.isArray(data.rules) && data.rules.length > 0) {
-          setRuleSections(data.rules);
         }
       })
       .catch(() => {});
