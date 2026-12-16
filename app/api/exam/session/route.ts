@@ -189,6 +189,7 @@ export async function POST(req: Request) {
         startedAt: team.startedAt,
         deadlineAt,
         remainingMs,
+        serverNow: now,
         isExpired,
         trackingId,
         question: activeQuestion,

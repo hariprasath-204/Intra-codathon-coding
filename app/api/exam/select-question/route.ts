@@ -102,6 +102,7 @@ export async function POST(req: Request) {
       activeQuestionId: team.activeQuestionId,
       activeQuestionStartedAt: team.activeQuestionStartedAt,
       activeQuestionDeadlineAt: team.activeQuestionDeadlineAt,
+      serverNow: now,
     });
   } catch (err: any) {
     return NextResponse.json(

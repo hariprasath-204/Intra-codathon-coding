@@ -63,6 +63,8 @@ export default function ExamPage() {
   const [isHarryDismissed, setIsHarryDismissed] = useState<boolean>(false);
   const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null);
   const [activeQuestionDeadlineAt, setActiveQuestionDeadlineAt] = useState<number>(0);
+  const serverOffsetRef = useRef<number>(0);
+  const getSyncedNow = useCallback(() => Date.now() + serverOffsetRef.current, []);
   const [completedQuestionIds, setCompletedQuestionIds] = useState<string[]>([]);
   const [timerSettings, setTimerSettings] = useState<TimerSettingsConfig | null>(null);
   const [durationMinutes, setDurationMinutes] = useState<number>(0);
@@ -296,6 +298,9 @@ export default function ExamPage() {
         }
 
         const exam = data.exam;
+        if (typeof exam.serverNow === "number" && exam.serverNow > 0) {
+          serverOffsetRef.current = exam.serverNow - Date.now();
+        }
         setDeadlineAt(exam.deadlineAt);
         // Reset and track exam state
         // Dynamic Rounds & Timer Settings Loading
@@ -365,15 +370,16 @@ export default function ExamPage() {
           );
           setPerQuestionMinutes(perQMin);
 
+          const syncedNow = getSyncedNow();
           const serverQDeadline = Number(exam.activeQuestionDeadlineAt || 0);
           if (perQMin > 0 && serverQDeadline > 0) {
             setActiveQuestionDeadlineAt(serverQDeadline);
-            const remainingSec = Math.max(0, Math.ceil((serverQDeadline - Date.now()) / 1000));
+            const remainingSec = Math.max(0, Math.ceil((serverQDeadline - syncedNow) / 1000));
             setQuestionSecondsRemaining(remainingSec);
           } else {
             const qStartKey = `codathan_q_start_${tId}_${targetQ.id}`;
             const existingStart = sessionStorage.getItem(qStartKey);
-            let startMs = Date.now();
+            let startMs = syncedNow;
             if (existingStart && !isNaN(Number(existingStart))) {
               startMs = Number(existingStart);
             } else {
@@ -381,7 +387,7 @@ export default function ExamPage() {
             }
             const fallbackDeadline = perQMin > 0 ? startMs + perQMin * 60 * 1000 : 0;
             setActiveQuestionDeadlineAt(fallbackDeadline);
-            const elapsedSec = Math.floor((Date.now() - startMs) / 1000);
+            const elapsedSec = Math.floor((syncedNow - startMs) / 1000);
             const remainingSec = perQMin > 0 ? Math.max(0, perQMin * 60 - elapsedSec) : 0;
             setQuestionSecondsRemaining(remainingSec);
           }
@@ -880,6 +886,9 @@ public class Main {
         saveCodeToLocal(tId, activeQuestionId, language, sourceCode);
       }
 
+      if (typeof data.serverNow === "number" && data.serverNow > 0) {
+        serverOffsetRef.current = data.serverNow - Date.now();
+      }
       setQuestion(selectedQ);
       setActiveQuestionId(selectedQ.id);
       setActiveQuestionDeadlineAt(Number(data.activeQuestionDeadlineAt || 0));
@@ -956,6 +965,9 @@ public class Main {
         })
           .then((r) => r.json())
           .then((d) => {
+            if (typeof d?.serverNow === "number" && d.serverNow > 0) {
+              serverOffsetRef.current = d.serverNow - Date.now();
+            }
             if (d?.success && d?.activeQuestionDeadlineAt) {
               setActiveQuestionDeadlineAt(Number(d.activeQuestionDeadlineAt));
             }
@@ -964,7 +976,7 @@ public class Main {
       }
 
       // 6. Reset question timer for new question from dynamic Firebase perQuestionMinutes
-      const nowMs = Date.now();
+      const nowMs = getSyncedNow();
       const qStartKey = `codathan_q_start_${tId}_${nextQ.id}`;
       sessionStorage.setItem(qStartKey, String(nowMs));
       const activeMinutes = perQuestionMinutes || Number(timerSettings?.perQuestionMinutes || 0);
@@ -1115,7 +1127,7 @@ public class Main {
 
     const syncQuestionClock = () => {
       if (activeQuestionDeadlineAt > 0) {
-        const remaining = Math.max(0, Math.ceil((activeQuestionDeadlineAt - Date.now()) / 1000));
+        const remaining = Math.max(0, Math.ceil((activeQuestionDeadlineAt - getSyncedNow()) / 1000));
         setQuestionSecondsRemaining(remaining);
         if (remaining <= 0) {
           handleQuestionExpire();
