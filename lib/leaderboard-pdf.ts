@@ -13,7 +13,7 @@ function formatRoundsPoint(entry: LeaderboardEntry): string {
     const parts = entry.questionTimings.map((qt, idx) => {
       const passed = qt.passedCount ?? 0;
       const total = qt.totalTests ?? 0;
-      return `Q${idx + 1}:${passed}/${total}`;
+      return `Q${qt.questionNumber || idx + 1}:${passed}/${total}`;
     });
     const summary = parts.join(", ");
     const full = `${summary} (${entry.testCasesPassed}/${entry.totalTestCases})`;
@@ -88,8 +88,20 @@ export function downloadLeaderboardPdf(leaderboard: LeaderboardEntry[]): void {
     pagesContent.push(cmds.join("\n"));
   }
 
-  // Assemble PDF objects
-  // 1: Catalog, 2: Pages, 3: F1 Helvetica, 4: F2 Helvetica-Bold, then pairs of (Page, Content)
+  buildAndDownloadPdf(
+    pagesContent,
+    pageWidth,
+    pageHeight,
+    `intracodathon_2k26_leaderboard_${Date.now()}.pdf`
+  );
+}
+
+function buildAndDownloadPdf(
+  pagesContent: string[],
+  pageWidth: number,
+  pageHeight: number,
+  filename: string
+): void {
   const objects: string[] = [];
   const pageObjIds: number[] = [];
 
@@ -133,9 +145,131 @@ export function downloadLeaderboardPdf(leaderboard: LeaderboardEntry[]): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `intracodathon_2k26_leaderboard_${Date.now()}.pdf`;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Generates and downloads an A4 landscape PDF with:
+ * Team ID | Q1 .. Qn (question taken time) | Testcase (passed count only) | Final Point (score only).
+ */
+export function downloadDetailedLeaderboardPdf(leaderboard: LeaderboardEntry[]): void {
+  if (!leaderboard || leaderboard.length === 0) return;
+
+  let questionCount = 0;
+  for (const entry of leaderboard) {
+    if (entry.questionTimings) {
+      for (const qt of entry.questionTimings) {
+        const qNum = qt.questionNumber || 0;
+        if (qNum > questionCount) questionCount = qNum;
+      }
+      if (entry.questionTimings.length > questionCount) {
+        questionCount = entry.questionTimings.length;
+      }
+    }
+  }
+  questionCount = Math.max(1, questionCount);
+
+  const pageWidth = 841.89; // A4 landscape
+  const pageHeight = 595.28;
+  const marginX = 32;
+  const contentWidth = pageWidth - marginX * 2;
+  const rowsPerPage = 19;
+
+  const teamIdWidth = 90;
+  const tabSwitchWidth = 70;
+  const testcaseWidth = 70;
+  const finalPointWidth = 75;
+  const qColWidth = (contentWidth - teamIdWidth - tabSwitchWidth - testcaseWidth - finalPointWidth) / questionCount;
+
+  const pagesContent: string[] = [];
+  const totalPages = Math.ceil(leaderboard.length / rowsPerPage);
+
+  for (let p = 0; p < totalPages; p++) {
+    const slice = leaderboard.slice(p * rowsPerPage, (p + 1) * rowsPerPage);
+    const cmds: string[] = [];
+
+    // Header Banner
+    cmds.push("0.06 0.09 0.16 rg");
+    cmds.push(`0 ${(pageHeight - 58).toFixed(2)} ${pageWidth.toFixed(2)} 58 re f`);
+    cmds.push("0.98 0.80 0.08 rg");
+    cmds.push(`BT /F2 14 Tf ${marginX} ${(pageHeight - 28).toFixed(2)} Td (ONE DAY INTRACODATHON 2k26 - QUESTION-WISE LEADERBOARD) Tj ET`);
+    cmds.push("0.88 0.91 0.95 rg");
+    cmds.push(`BT /F1 9 Tf ${marginX} ${(pageHeight - 44).toFixed(2)} Td (Team ID, Q1-Q${questionCount} Taken Time, Tab Switch, Passed Testcases, Final Point   |   Page ${p + 1} of ${totalPages}) Tj ET`);
+
+    // Table Header
+    const headerTop = pageHeight - 76;
+    const rowH = 22;
+    cmds.push("0.12 0.16 0.23 rg");
+    cmds.push(`${marginX} ${(headerTop - rowH).toFixed(2)} ${contentWidth.toFixed(2)} ${rowH} re f`);
+    cmds.push("0.98 0.80 0.08 rg");
+
+    let curX = marginX;
+    cmds.push(`BT /F2 9 Tf ${(curX + 6).toFixed(2)} ${(headerTop - 15).toFixed(2)} Td (TEAM ID) Tj ET`);
+    curX += teamIdWidth;
+
+    for (let q = 1; q <= questionCount; q++) {
+      cmds.push(`BT /F2 9 Tf ${(curX + 6).toFixed(2)} ${(headerTop - 15).toFixed(2)} Td (Q${q} TIME) Tj ET`);
+      curX += qColWidth;
+    }
+
+    cmds.push(`BT /F2 9 Tf ${(curX + 6).toFixed(2)} ${(headerTop - 15).toFixed(2)} Td (TAB SWITCH) Tj ET`);
+    curX += tabSwitchWidth;
+    cmds.push(`BT /F2 9 Tf ${(curX + 6).toFixed(2)} ${(headerTop - 15).toFixed(2)} Td (TESTCASE) Tj ET`);
+    curX += testcaseWidth;
+    cmds.push(`BT /F2 9 Tf ${(curX + 6).toFixed(2)} ${(headerTop - 15).toFixed(2)} Td (FINAL POINT) Tj ET`);
+
+    // Rows
+    slice.forEach((entry, idx) => {
+      const yTop = headerTop - rowH - idx * rowH;
+      const yBottom = yTop - rowH;
+
+      if (idx % 2 === 1) {
+        cmds.push("0.96 0.97 0.98 rg");
+        cmds.push(`${marginX} ${yBottom.toFixed(2)} ${contentWidth.toFixed(2)} ${rowH} re f`);
+      }
+
+      cmds.push("0.82 0.85 0.90 RG 0.5 w");
+      cmds.push(`${marginX} ${yBottom.toFixed(2)} ${(marginX + contentWidth).toFixed(2)} ${yBottom.toFixed(2)} m S`);
+
+      const textY = (yTop - 15).toFixed(2);
+      const qFontSize = questionCount > 6 ? 8 : 9;
+      let cellX = marginX;
+
+      cmds.push("0.06 0.09 0.16 rg");
+      cmds.push(`BT /F2 9 Tf ${(cellX + 6).toFixed(2)} ${textY} Td (${escapePdfText(entry.teamId)}) Tj ET`);
+      cellX += teamIdWidth;
+
+      const qtByNum = new Map<number, string>();
+      (entry.questionTimings || []).forEach((qt, qIdx) => {
+        const num = qt.questionNumber || qIdx + 1;
+        qtByNum.set(num, qt.timeTakenFormatted || "-");
+      });
+
+      for (let q = 1; q <= questionCount; q++) {
+        const val = qtByNum.get(q) || "-";
+        const safeVal = val === "—" ? "-" : val;
+        cmds.push(`BT /F1 ${qFontSize} Tf ${(cellX + 6).toFixed(2)} ${textY} Td (${escapePdfText(safeVal)}) Tj ET`);
+        cellX += qColWidth;
+      }
+
+      cmds.push(`BT /F2 9 Tf ${(cellX + 6).toFixed(2)} ${textY} Td (${escapePdfText(String(entry.tabSwitchCount ?? 0))}) Tj ET`);
+      cellX += tabSwitchWidth;
+      cmds.push(`BT /F2 9 Tf ${(cellX + 6).toFixed(2)} ${textY} Td (${escapePdfText(String(entry.testCasesPassed))}) Tj ET`);
+      cellX += testcaseWidth;
+      cmds.push(`BT /F2 9 Tf ${(cellX + 6).toFixed(2)} ${textY} Td (${escapePdfText(String(entry.score))}) Tj ET`);
+    });
+
+    pagesContent.push(cmds.join("\n"));
+  }
+
+  buildAndDownloadPdf(
+    pagesContent,
+    pageWidth,
+    pageHeight,
+    `intracodathon_2k26_leaderboard_qwise_${Date.now()}.pdf`
+  );
 }

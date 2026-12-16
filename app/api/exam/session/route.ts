@@ -127,9 +127,40 @@ export async function POST(req: Request) {
     const publishedQuestions = await getPublishedQuestionsAsync();
     const safeQuestions = publishedQuestions.map(getQuestionForParticipant);
     const allRounds = await getAllRoundsAsync();
+    const completedIds = team.completedQuestionIds || [];
     const activeQuestion = team.activeQuestionId
-      ? safeQuestions.find((q) => q.id === team.activeQuestionId) || safeQuestions[0]
-      : safeQuestions[0];
+      ? safeQuestions.find((q) => q.id === team.activeQuestionId) ||
+        safeQuestions.find((q) => !completedIds.includes(q.id)) ||
+        safeQuestions[0]
+      : safeQuestions.find((q) => !completedIds.includes(q.id)) || safeQuestions[0];
+
+    const timerSettings = config.timerSettings || {
+      totalEventMinutes: durationMinutes,
+      perQuestionMinutes: 0,
+      enablePerQuestionTimer: true,
+      strictRoundLocking: true,
+      strictQuestionLocking: true,
+      autoSubmitOnQuestionExpiry: true,
+    };
+    const perQMin = Number(timerSettings.perQuestionMinutes || 0);
+    const perQEnabled = perQMin > 0 && timerSettings.enablePerQuestionTimer !== false;
+
+    if (
+      activeQuestion &&
+      team.examStatus !== "completed" &&
+      team.examStatus !== "submitted" &&
+      (!team.activeQuestionId || !team.activeQuestionStartedAt || (perQEnabled && !team.activeQuestionDeadlineAt))
+    ) {
+      team.activeQuestionId = activeQuestion.id;
+      if (!team.activeQuestionStartedAt) {
+        team.activeQuestionStartedAt = now;
+      }
+      if (perQEnabled && !team.activeQuestionDeadlineAt) {
+        const qDeadline = team.activeQuestionStartedAt + perQMin * 60 * 1000;
+        team.activeQuestionDeadlineAt = deadlineAt > 0 ? Math.min(deadlineAt, qDeadline) : qDeadline;
+      }
+      await saveTeamAsync(team);
+    }
     const cppDraft = await getCodeDraftAsync(teamId, team.activeQuestionId || undefined, "cpp");
     const javaDraft = await getCodeDraftAsync(teamId, team.activeQuestionId || undefined, "java");
     const genericDraft = await getCodeDraftAsync(teamId, team.activeQuestionId || undefined);
@@ -146,15 +177,6 @@ export async function POST(req: Request) {
     // Dynamic tracking ID based on admin watermark settings
     const leader = team.members.find((m) => m.isLeader) || team.members[0];
     const trackingId = generateTrackingId(team.id, leader?.registerNumber || "CANDIDATE", token);
-
-    const timerSettings = config.timerSettings || {
-      totalEventMinutes: durationMinutes,
-      perQuestionMinutes: 0,
-      enablePerQuestionTimer: true,
-      strictRoundLocking: true,
-      strictQuestionLocking: true,
-      autoSubmitOnQuestionExpiry: true,
-    };
 
     return NextResponse.json({
       success: true,
@@ -173,7 +195,7 @@ export async function POST(req: Request) {
         questions: safeQuestions,
         rounds: allRounds,
         activeQuestionId: team.activeQuestionId || null,
-        activeQuestionDeadlineAt: 0,
+        activeQuestionDeadlineAt: team.activeQuestionDeadlineAt || 0,
         completedQuestionIds: team.completedQuestionIds || [],
         timerSettings,
         perQuestionMinutes: Number(timerSettings.perQuestionMinutes || 0),

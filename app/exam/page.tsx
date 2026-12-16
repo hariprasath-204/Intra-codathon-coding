@@ -357,7 +357,7 @@ export default function ExamPage() {
           setQuestion(targetQ);
           setActiveQuestionId(targetQ.id);
 
-          // Initialize Question Timer from Firebase Firestore config
+          // Initialize Question Timer from server-authoritative deadline (or fallback to sessionStorage)
           const perQMin = Number(
             exam.timerSettings?.perQuestionMinutes ||
             exam.perQuestionMinutes ||
@@ -365,17 +365,26 @@ export default function ExamPage() {
           );
           setPerQuestionMinutes(perQMin);
 
-          const qStartKey = `codathan_q_start_${tId}_${targetQ.id}`;
-          const existingStart = sessionStorage.getItem(qStartKey);
-          let startMs = Date.now();
-          if (existingStart && !isNaN(Number(existingStart))) {
-            startMs = Number(existingStart);
+          const serverQDeadline = Number(exam.activeQuestionDeadlineAt || 0);
+          if (perQMin > 0 && serverQDeadline > 0) {
+            setActiveQuestionDeadlineAt(serverQDeadline);
+            const remainingSec = Math.max(0, Math.ceil((serverQDeadline - Date.now()) / 1000));
+            setQuestionSecondsRemaining(remainingSec);
           } else {
-            sessionStorage.setItem(qStartKey, String(startMs));
+            const qStartKey = `codathan_q_start_${tId}_${targetQ.id}`;
+            const existingStart = sessionStorage.getItem(qStartKey);
+            let startMs = Date.now();
+            if (existingStart && !isNaN(Number(existingStart))) {
+              startMs = Number(existingStart);
+            } else {
+              sessionStorage.setItem(qStartKey, String(startMs));
+            }
+            const fallbackDeadline = perQMin > 0 ? startMs + perQMin * 60 * 1000 : 0;
+            setActiveQuestionDeadlineAt(fallbackDeadline);
+            const elapsedSec = Math.floor((Date.now() - startMs) / 1000);
+            const remainingSec = perQMin > 0 ? Math.max(0, perQMin * 60 - elapsedSec) : 0;
+            setQuestionSecondsRemaining(remainingSec);
           }
-          const elapsedSec = Math.floor((Date.now() - startMs) / 1000);
-          const remainingSec = perQMin > 0 ? Math.max(0, perQMin * 60 - elapsedSec) : 0;
-          setQuestionSecondsRemaining(remainingSec);
         }
 
         // Pre-populate drafts from server into local cache per language
@@ -873,7 +882,7 @@ public class Main {
 
       setQuestion(selectedQ);
       setActiveQuestionId(selectedQ.id);
-      setActiveQuestionDeadlineAt(0);
+      setActiveQuestionDeadlineAt(Number(data.activeQuestionDeadlineAt || 0));
       setConsoleResult(null);
       setSampleToast(null);
 
@@ -902,6 +911,7 @@ public class Main {
       setCustomStdin("");
       setSampleToast(null);
       setIsRunning(false);
+      isQuestionExpiringRef.current = false;
 
       // 2. Close auto-submission modal
       setAutoSubmitModal(null);
@@ -933,10 +943,32 @@ public class Main {
       setQuestion(nextQ);
       setActiveQuestionId(nextQ.id);
 
+      // Sync active question selection with server
+      if (tId && sessionToken) {
+        fetch("/api/exam/select-question", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            teamId: tId,
+            token: sessionToken,
+            questionId: nextQ.id,
+          }),
+        })
+          .then((r) => r.json())
+          .then((d) => {
+            if (d?.success && d?.activeQuestionDeadlineAt) {
+              setActiveQuestionDeadlineAt(Number(d.activeQuestionDeadlineAt));
+            }
+          })
+          .catch(() => {});
+      }
+
       // 6. Reset question timer for new question from dynamic Firebase perQuestionMinutes
+      const nowMs = Date.now();
       const qStartKey = `codathan_q_start_${tId}_${nextQ.id}`;
-      sessionStorage.setItem(qStartKey, String(Date.now()));
+      sessionStorage.setItem(qStartKey, String(nowMs));
       const activeMinutes = perQuestionMinutes || Number(timerSettings?.perQuestionMinutes || 0);
+      setActiveQuestionDeadlineAt(activeMinutes > 0 ? nowMs + activeMinutes * 60 * 1000 : 0);
       setQuestionSecondsRemaining(activeMinutes > 0 ? activeMinutes * 60 : 0);
 
       // 7. Load code for next question (restored draft or starter template)
@@ -1066,12 +1098,47 @@ public class Main {
 
   // Per-Question Countdown Interval and 5-Minute Warning Toast
   useEffect(() => {
-    if (!activeQuestionId || isLoading || initError || autoSubmitModal?.isOpen) return;
+    const activePerQMin = perQuestionMinutes || Number(timerSettings?.perQuestionMinutes || 0);
+    if (
+      !activeQuestionId ||
+      isLoading ||
+      initError ||
+      autoSubmitModal?.isOpen ||
+      activePerQMin <= 0 ||
+      timerSettings?.enablePerQuestionTimer === false
+    ) {
+      return;
+    }
 
     // If admin triggered 1-minute grace period, pause the question timer
     if (adminGraceSecondsRemaining !== null) return;
 
+    const syncQuestionClock = () => {
+      if (activeQuestionDeadlineAt > 0) {
+        const remaining = Math.max(0, Math.ceil((activeQuestionDeadlineAt - Date.now()) / 1000));
+        setQuestionSecondsRemaining(remaining);
+        if (remaining <= 0) {
+          handleQuestionExpire();
+          return true;
+        }
+        if (remaining <= 300 && !hasWarned5MinRef.current) {
+          hasWarned5MinRef.current = true;
+          setShow5MinWarningToast(true);
+          playAlertChime("critical");
+        }
+        return false;
+      }
+      return false;
+    };
+
     const interval = setInterval(() => {
+      if (activeQuestionDeadlineAt > 0) {
+        if (syncQuestionClock()) {
+          clearInterval(interval);
+        }
+        return;
+      }
+
       setQuestionSecondsRemaining((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
@@ -1090,8 +1157,18 @@ public class Main {
       });
     }, 1000);
 
-    return () => clearInterval(interval);
-  }, [activeQuestionId, isLoading, initError, autoSubmitModal?.isOpen, adminGraceSecondsRemaining, playAlertChime, handleQuestionExpire]);
+    const handleVisibilityOrFocus = () => {
+      syncQuestionClock();
+    };
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+    };
+  }, [activeQuestionId, activeQuestionDeadlineAt, isLoading, initError, autoSubmitModal?.isOpen, adminGraceSecondsRemaining, perQuestionMinutes, timerSettings?.perQuestionMinutes, timerSettings?.enablePerQuestionTimer, playAlertChime, handleQuestionExpire]);
 
   // Grace Period Expired: Autosubmit current code and go strictly to END PAGE (/exam/ended)
   const isGraceExpiringRef = useRef<boolean>(false);
@@ -1264,12 +1341,12 @@ public class Main {
         releaseAll();
         router.push("/exam/completed");
       } else {
-        await modalAlert(
+        advanceToNextQuestion(nextQ.id);
+        modalAlert(
           "All test cases passed! Proceeding to the next question.",
           "All Testcases Passed!",
           "success"
         );
-        advanceToNextQuestion(nextQ.id);
       }
     } catch (err: any) {
       setSubmitError(err.message || "Network error submitting solution.");

@@ -75,13 +75,23 @@ export async function POST(req: Request) {
       );
     }
 
-    // Set or preserve active question (maintain only whole exam time, no individual question timer)
+    // Set or preserve active question and enforce server-authoritative per-question deadline
     const isNewQuestion = team.activeQuestionId !== questionId;
     team.activeQuestionId = questionId;
 
-    if (isNewQuestion || !team.activeQuestionStartedAt) {
-      team.activeQuestionStartedAt = now;
-      team.activeQuestionDeadlineAt = team.deadlineAt || 0;
+    const perQMin = Number((timerSettings as any).perQuestionMinutes || 0);
+    const perQEnabled = perQMin > 0 && (timerSettings as any).enablePerQuestionTimer !== false;
+
+    if (isNewQuestion || !team.activeQuestionStartedAt || (perQEnabled && !team.activeQuestionDeadlineAt)) {
+      if (isNewQuestion || !team.activeQuestionStartedAt) {
+        team.activeQuestionStartedAt = now;
+      }
+      if (perQEnabled) {
+        const qDeadline = team.activeQuestionStartedAt + perQMin * 60 * 1000;
+        team.activeQuestionDeadlineAt = team.deadlineAt ? Math.min(team.deadlineAt, qDeadline) : qDeadline;
+      } else {
+        team.activeQuestionDeadlineAt = team.deadlineAt || 0;
+      }
     }
 
     await saveTeamAsync(team);

@@ -21,7 +21,7 @@ import {
   FileText,
 } from "lucide-react";
 import { LeaderboardEntry } from "@/types";
-import { downloadLeaderboardPdf } from "@/lib/leaderboard-pdf";
+import { downloadLeaderboardPdf, downloadDetailedLeaderboardPdf } from "@/lib/leaderboard-pdf";
 
 export default function AdminLeaderboardPage() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
@@ -81,7 +81,7 @@ export default function AdminLeaderboardPage() {
           ]
             .filter(Boolean)
             .join(", ");
-          return `Q${idx + 1}: ${qt.timeTakenFormatted}${extras ? ` (${extras})` : ""}`;
+          return `Q${qt.questionNumber || idx + 1}: ${qt.timeTakenFormatted}${extras ? ` (${extras})` : ""}`;
         })
         .join("; ");
 
@@ -173,6 +173,16 @@ export default function AdminLeaderboardPage() {
           </button>
 
           <button
+            onClick={() => downloadDetailedLeaderboardPdf(leaderboard)}
+            disabled={leaderboard.length === 0}
+            className="btn-ww-secondary !py-2 !px-3.5 text-xs flex items-center gap-1.5 disabled:opacity-50"
+            title="Download question-wise PDF (Team ID, Q1..Qn Time, Passed Testcases, Final Point)"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#ffd700]" />
+            <span>EXPORT Q1-QN PDF</span>
+          </button>
+
+          <button
             onClick={exportCSV}
             disabled={leaderboard.length === 0}
             className="btn-ww-secondary !py-2 !px-3.5 text-xs flex items-center gap-1.5 disabled:opacity-50"
@@ -255,7 +265,7 @@ export default function AdminLeaderboardPage() {
                     key={qt.questionId || idx}
                     className="px-2 py-0.5 rounded bg-[#ffd700]/10 border border-[#ffd700]/30 text-[#ffd700] text-[10px] font-mono font-bold"
                   >
-                    Q{idx + 1}: {qt.timeTakenFormatted}
+                    Q{qt.questionNumber || idx + 1}: {qt.timeTakenFormatted}
                   </span>
                 ))}
               </div>
@@ -312,7 +322,7 @@ export default function AdminLeaderboardPage() {
                         key={qt.questionId || idx}
                         className="px-2 py-0.5 rounded bg-slate-400/10 border border-slate-400/20 text-slate-300 text-[10px] font-mono"
                       >
-                        Q{idx + 1}: {qt.timeTakenFormatted}
+                        Q{qt.questionNumber || idx + 1}: {qt.timeTakenFormatted}
                       </span>
                     ))}
                   </div>
@@ -373,7 +383,7 @@ export default function AdminLeaderboardPage() {
                         key={qt.questionId || idx}
                         className="px-2 py-0.5 rounded bg-amber-700/10 border border-amber-700/30 text-amber-300 text-[10px] font-mono"
                       >
-                        Q{idx + 1}: {qt.timeTakenFormatted}
+                        Q{qt.questionNumber || idx + 1}: {qt.timeTakenFormatted}
                       </span>
                     ))}
                   </div>
@@ -461,14 +471,18 @@ export default function AdminLeaderboardPage() {
 
                         {/* Status */}
                         <td className="p-3.5 text-center">
-                          {entry.solved ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10.5px] font-bold font-mono">
-                              <CheckCircle2 className="w-3 h-3" />
-                              100% SOLVED
+                          {entry.liveStatus === "ended" ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-400 text-[10.5px] font-bold font-mono">
+                              END
+                            </span>
+                          ) : entry.liveStatus === "active" ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10.5px] font-bold font-mono">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                              ACTIVE
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-mono">
-                              PARTIAL
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-500/15 border border-slate-500/40 text-slate-300 text-[10.5px] font-bold font-mono">
+                              INACTIVE
                             </span>
                           )}
                         </td>
@@ -505,15 +519,26 @@ export default function AdminLeaderboardPage() {
                         <td className="p-3.5 text-center">
                           {entry.questionTimings && entry.questionTimings.length > 0 ? (
                             <div className="flex items-center justify-center gap-1.5 flex-wrap max-w-xs mx-auto">
-                              {entry.questionTimings.map((qt, idx) => (
-                                <span
-                                  key={qt.questionId || idx}
-                                  className="px-2 py-0.5 rounded bg-slate-800 border border-[#c5a059]/30 text-slate-200 font-mono text-[10px] font-semibold"
-                                  title={`${qt.questionTitle}: solved in ${qt.timeTakenFormatted}`}
-                                >
-                                  Q{idx + 1}: {qt.timeTakenFormatted}
-                                </span>
-                              ))}
+                              {entry.questionTimings.map((qt, idx) => {
+                                const isSolved = qt.timeTakenSeconds > 0;
+                                return (
+                                  <span
+                                    key={qt.questionId || idx}
+                                    className={`px-2 py-0.5 rounded font-mono text-[10px] font-semibold border ${
+                                      isSolved
+                                        ? "bg-slate-800 border-[#c5a059]/30 text-slate-200"
+                                        : "bg-slate-900/60 border-slate-700/60 text-slate-500"
+                                    }`}
+                                    title={
+                                      isSolved
+                                        ? `${qt.questionTitle}: solved in ${qt.timeTakenFormatted}`
+                                        : `${qt.questionTitle}: not completed`
+                                    }
+                                  >
+                                    Q{qt.questionNumber || idx + 1}: {qt.timeTakenFormatted}
+                                  </span>
+                                );
+                              })}
                             </div>
                           ) : (
                             <span className="text-[10px] text-slate-500 font-mono font-medium">
@@ -577,7 +602,7 @@ export default function AdminLeaderboardPage() {
                                     className="p-3 rounded-xl bg-[#0e1220] border border-[#c5a059]/30 space-y-1 font-mono text-xs"
                                   >
                                     <div className="flex items-center justify-between text-[#ffd700] font-bold">
-                                      <span>Question {idx + 1}</span>
+                                      <span>Question {qt.questionNumber || idx + 1}</span>
                                       <span className="text-emerald-400 font-sans text-[10px]">
                                         {qt.passedCount !== undefined && qt.totalTests !== undefined
                                           ? `${qt.passedCount}/${qt.totalTests} Tests`

@@ -184,6 +184,7 @@ export default function SubmissionsEvaluationPage() {
               <th className="p-3.5">Language</th>
               <th className="p-3.5">Hidden Tests</th>
               <th className="p-3.5">Internal Score</th>
+              <th className="p-3.5">Taken Time</th>
               <th className="p-3.5">Timestamp</th>
               <th className="p-3.5 text-right">Actions</th>
             </tr>
@@ -191,7 +192,7 @@ export default function SubmissionsEvaluationPage() {
           <tbody className="divide-y divide-slate-800 text-slate-200">
             {filteredSubmissions.length === 0 ? (
               <tr>
-                <td colSpan={8} className="p-8 text-center text-slate-500">
+                <td colSpan={9} className="p-8 text-center text-slate-500">
                   {selectedTeamId === "ALL"
                     ? "No final submissions evaluated yet. Teams submit solutions before 120-minute deadline."
                     : `No submissions found for team ${selectedTeamId}.`}
@@ -233,6 +234,9 @@ export default function SubmissionsEvaluationPage() {
                     >
                       {sub.score || 0}%
                     </span>
+                  </td>
+                  <td className="p-3.5 font-mono text-amber-300 font-semibold">
+                    {sub.questionSolveTimeFormatted || sub.timeTakenFormatted || "—"}
                   </td>
                   <td className="p-3.5 font-mono text-slate-400">
                     {new Date(sub.submittedAt).toLocaleTimeString()}

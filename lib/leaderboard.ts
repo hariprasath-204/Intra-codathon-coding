@@ -8,10 +8,14 @@ import {
 
 export interface CalculateLeaderboardInput {
   submissions: Submission[];
+  testCaseRuns?: Submission[];
   activeQuestions: Question[];
   getTeam: (teamId: string) => Team | undefined;
   getCopyPasteCount: (teamId: string) => number;
   getTabSwitchCount: (teamId: string) => number;
+  activeSessionTeamIds?: Set<string>;
+  isEventEnded?: boolean;
+  examStartAtMs?: number;
 }
 
 export interface CalculateLeaderboardResult {
@@ -33,33 +37,45 @@ export interface CalculateLeaderboardResult {
  */
 export function calculateLeaderboard({
   submissions,
+  testCaseRuns = [],
   activeQuestions,
   getTeam,
   getCopyPasteCount,
   getTabSwitchCount,
+  activeSessionTeamIds,
+  isEventEnded = false,
+  examStartAtMs = 0,
 }: CalculateLeaderboardInput): CalculateLeaderboardResult {
-  const questionTestsMap = new Map<string, { title: string; hiddenCount: number }>();
+  const questionTestsMap = new Map<string, { title: string; hiddenCount: number; questionNumber: number }>();
   let totalEventTestCases = 0;
 
-  for (const q of activeQuestions) {
+  activeQuestions.forEach((q, idx) => {
     const hiddenCount = Array.isArray(q.hiddenTestCases) ? q.hiddenTestCases.length : 0;
     questionTestsMap.set(q.id, {
       title: q.title,
       hiddenCount,
+      questionNumber: idx + 1,
     });
     totalEventTestCases += hiddenCount;
-  }
+  });
 
   if (totalEventTestCases === 0) {
     totalEventTestCases = Math.max(1, activeQuestions.length * 3);
   }
 
-  // Group submissions by team
+  // Group submissions and testcase runs by team
   const teamSubmissionsMap = new Map<string, Submission[]>();
   for (const sub of submissions) {
     const list = teamSubmissionsMap.get(sub.teamId) || [];
     list.push(sub);
     teamSubmissionsMap.set(sub.teamId, list);
+  }
+
+  const teamTestCaseRunsMap = new Map<string, Submission[]>();
+  for (const run of testCaseRuns) {
+    const list = teamTestCaseRunsMap.get(run.teamId) || [];
+    list.push(run);
+    teamTestCaseRunsMap.set(run.teamId, list);
   }
 
   // Only include teams with at least one evaluated submission
@@ -90,50 +106,110 @@ export function calculateLeaderboard({
       }
     }
 
-    const solvedList = Array.from(uniqueSolvedQuestions.values());
+    const solvedList = Array.from(uniqueSolvedQuestions.values()).sort(
+      (a, b) => a.submittedAt - b.submittedAt
+    );
     const totalQuestionsCount = activeQuestions.length;
 
     let totalPassed = 0;
     let totalLOC = 0;
 
-    const questionTimings: QuestionTiming[] = [];
-    if (team?.questionSolveTimes && Object.keys(team.questionSolveTimes).length > 0) {
-      Object.values(team.questionSolveTimes).forEach((qt) => {
-        const matchedSub = uniqueSolvedQuestions.get(qt.questionId);
-        const loc =
-          qt.linesOfCode !== undefined
-            ? qt.linesOfCode
-            : matchedSub?.linesOfCode ||
-              (matchedSub?.sourceCode ? matchedSub.sourceCode.split("\n").length : 0);
-        const lang =
-          qt.language || (matchedSub?.language ? matchedSub.language.toUpperCase() : language);
-        questionTimings.push({
-          ...qt,
-          linesOfCode: loc,
-          language: lang,
-        });
-        totalPassed += typeof qt.passedCount === "number" ? qt.passedCount : qt.totalTests || 3;
-      });
-    } else {
-      solvedList.forEach((s) => {
-        const qInfo = questionTestsMap.get(s.questionId || s.id);
-        const qTotal = qInfo?.hiddenCount || s.totalHiddenTests || 3;
-        const pCount = typeof s.passedCount === "number" ? s.passedCount : qTotal;
+    // Timing calculations
+    const firstSubTime = subs.length > 0 ? Math.min(...subs.map((s) => s.submittedAt)) : Date.now();
+    const lastSubTime = subs.length > 0 ? Math.max(...subs.map((s) => s.submittedAt)) : Date.now();
+    const rawStartTime = team?.startedAt || examStartAtMs || firstSubTime - 1000 * 60 * 45;
+    const startTime = rawStartTime <= firstSubTime ? rawStartTime : firstSubTime - 1000;
+    const endTime = team?.finishedAt || lastSubTime;
+
+    // Build complete chronological finishing timeline across BOTH solved submissions and failed/expired testcase runs
+    const teamRuns = teamTestCaseRunsMap.get(tId) || [];
+    const timelineByQuestion = new Map<string, { sub: Submission; isSolved: boolean }>();
+
+    for (const [qKey, s] of uniqueSolvedQuestions.entries()) {
+      timelineByQuestion.set(qKey, { sub: s, isSolved: true });
+    }
+    for (const run of teamRuns) {
+      const qKey = run.questionId || run.id;
+      if (timelineByQuestion.has(qKey)) continue;
+      const existing = timelineByQuestion.get(qKey);
+      if (!existing || run.submittedAt > existing.sub.submittedAt) {
+        timelineByQuestion.set(qKey, { sub: run, isSolved: false });
+      }
+    }
+
+    const timelineList = Array.from(timelineByQuestion.values()).sort(
+      (a, b) => a.sub.submittedAt - b.sub.submittedAt
+    );
+
+    // Calculate each question's time taken using the difference between consecutive finishing times
+    const solvedTimingMap = new Map<string, QuestionTiming>();
+    let prevFinishedAt = startTime;
+
+    timelineList.forEach(({ sub: s, isSolved }) => {
+      const qKey = s.questionId || s.id;
+      const qInfo = questionTestsMap.get(qKey);
+      const qTotal = qInfo?.hiddenCount || s.totalHiddenTests || 3;
+      const pCount = isSolved ? (typeof s.passedCount === "number" ? s.passedCount : qTotal) : 0;
+      if (isSolved) {
         totalPassed += pCount;
-        questionTimings.push({
-          questionId: s.questionId || s.id,
-          questionTitle: s.questionTitle || qInfo?.title || "Mission Challenge",
-          startedAt: s.startTime || s.submittedAt - 60000,
-          submittedAt: s.submittedAt,
-          timeTakenSeconds: s.questionSolveTimeSeconds || (s.timeTakenMinutes || 1) * 60,
-          timeTakenFormatted: s.questionSolveTimeFormatted || s.timeTakenFormatted || "1m",
-          passedCount: pCount,
-          totalTests: s.totalHiddenTests || qTotal,
-          score: s.score || 100,
-          linesOfCode: s.linesOfCode || (s.sourceCode ? s.sourceCode.split("\n").length : 0),
-          language: (s.language || language).toUpperCase(),
-        });
+      }
+
+      const qFinishedAt = s.submittedAt;
+      const qStartedAt = prevFinishedAt <= qFinishedAt ? prevFinishedAt : qFinishedAt - 1000;
+      const qDurationSec = Math.max(1, Math.floor((qFinishedAt - qStartedAt) / 1000));
+      const qMins = Math.floor(qDurationSec / 60);
+      const qSecs = qDurationSec % 60;
+      const qFormatted = `${qMins}m ${qSecs.toString().padStart(2, "0")}s`;
+      prevFinishedAt = qFinishedAt;
+
+      const storedQt = team?.questionSolveTimes?.[qKey];
+      solvedTimingMap.set(qKey, {
+        questionId: qKey,
+        questionTitle: s.questionTitle || qInfo?.title || storedQt?.questionTitle || "Mission Challenge",
+        questionNumber: qInfo?.questionNumber,
+        startedAt: qStartedAt,
+        submittedAt: qFinishedAt,
+        endedAt: qFinishedAt,
+        timeTakenSeconds: qDurationSec,
+        timeTakenFormatted: qFormatted,
+        passedCount: pCount,
+        totalTests: s.totalHiddenTests || qTotal,
+        score: isSolved ? (s.score || 100) : 0,
+        linesOfCode: s.linesOfCode || (s.sourceCode ? s.sourceCode.split("\n").length : 0),
+        language: (s.language || language).toUpperCase(),
       });
+    });
+
+    // Include ALL admin-added activeQuestions in order (Q1..Qn), showing "—" for uncompleted questions
+    const questionTimings: QuestionTiming[] = activeQuestions.map((q, idx) => {
+      const solved = solvedTimingMap.get(q.id);
+      if (solved) {
+        return {
+          ...solved,
+          questionNumber: idx + 1,
+        };
+      }
+      const qTotal = Array.isArray(q.hiddenTestCases) ? q.hiddenTestCases.length : 0;
+      return {
+        questionId: q.id,
+        questionTitle: q.title,
+        questionNumber: idx + 1,
+        startedAt: 0,
+        submittedAt: 0,
+        endedAt: 0,
+        timeTakenSeconds: 0,
+        timeTakenFormatted: "—",
+        passedCount: 0,
+        totalTests: qTotal,
+        score: 0,
+      };
+    });
+
+    // Include any legacy solved questions not in activeQuestions at the end
+    for (const [qKey, qt] of solvedTimingMap.entries()) {
+      if (!questionTestsMap.has(qKey)) {
+        questionTimings.push(qt);
+      }
     }
 
     for (const sq of solvedList) {
@@ -151,19 +227,25 @@ export function calculateLeaderboard({
     // Final Points out of 10
     const finalPointsOutOf10 = Number(((totalPassed / (totalTests || 1)) * 10).toFixed(2));
 
-    // Timing calculations
-    const firstSubTime = subs.length > 0 ? Math.min(...subs.map((s) => s.submittedAt)) : Date.now();
-    const lastSubTime = subs.length > 0 ? Math.max(...subs.map((s) => s.submittedAt)) : Date.now();
-    const startTime = team?.startedAt || firstSubTime - 1000 * 60 * 45;
-    const endTime = team?.finishedAt || lastSubTime;
-
-    const rawElapsedSec = Math.max(1, Math.floor((endTime - startTime) / 1000));
-    const totalFinishTimeSeconds = team?.totalFinishTimeSeconds || rawElapsedSec;
-
+    const totalFinishTimeSeconds = Math.max(1, Math.floor((endTime - startTime) / 1000));
     const fMins = Math.floor(totalFinishTimeSeconds / 60);
     const fSecs = totalFinishTimeSeconds % 60;
-    const totalFinishTimeFormatted =
-      team?.totalFinishTimeFormatted || `${fMins}m ${fSecs.toString().padStart(2, "0")}s`;
+    const totalFinishTimeFormatted = `${fMins}m ${fSecs.toString().padStart(2, "0")}s`;
+
+    // Live editor status:
+    // - "ended" if the event has ended
+    // - "active" if user is currently in the editor (in_progress + active session)
+    // - "inactive" if user cannot enter / is not in the editor
+    let liveStatus: "active" | "inactive" | "ended" = "inactive";
+    if (isEventEnded) {
+      liveStatus = "ended";
+    } else if (
+      activeSessionTeamIds
+        ? activeSessionTeamIds.has(tId) && team?.examStatus === "in_progress"
+        : team?.examStatus === "in_progress"
+    ) {
+      liveStatus = "active";
+    }
 
     // Proctoring metrics
     const cpCount =
@@ -202,6 +284,7 @@ export function calculateLeaderboard({
       submittedAt: lastSubTime,
       language,
       isDisqualified: false,
+      liveStatus,
       effectiveTimeSeconds,
     });
   }

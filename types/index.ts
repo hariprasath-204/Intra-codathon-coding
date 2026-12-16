@@ -38,8 +38,10 @@ export interface Participant {
 export interface QuestionTiming {
   questionId: string;
   questionTitle: string;
+  questionNumber?: number;
   startedAt: number;
   submittedAt: number;
+  endedAt?: number;
   timeTakenSeconds: number;
   timeTakenFormatted: string; // e.g. "12m 34s"
   passedCount?: number;
@@ -547,4 +549,5 @@ export interface LeaderboardEntry {
   submittedAt: number;
   language: string;
   isDisqualified?: boolean;
+  liveStatus?: "active" | "inactive" | "ended";
 }

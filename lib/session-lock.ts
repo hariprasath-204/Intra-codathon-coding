@@ -1,6 +1,6 @@
 import { TeamSession } from "@/types";
 import { db } from "./firebase";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { doc, getDoc, getDocs, collection, setDoc } from "firebase/firestore";
 
 interface SessionStore {
   sessions: Map<string, TeamSession>; // teamId -> TeamSession
@@ -356,4 +356,21 @@ export function getAllActiveSessions(): TeamSession[] {
     }
   }
   return list;
+}
+
+export async function getAllActiveSessionsAsync(): Promise<TeamSession[]> {
+  if (db) {
+    try {
+      const snapshot = await getDocs(collection(db, "sessions"));
+      snapshot.forEach((docSnap) => {
+        const s = docSnap.data() as TeamSession;
+        if (s && s.teamId) {
+          sessionStore.sessions.set(s.teamId, s);
+        }
+      });
+    } catch (e) {
+      console.error("Firestore getAllActiveSessionsAsync error:", e);
+    }
+  }
+  return getAllActiveSessions();
 }

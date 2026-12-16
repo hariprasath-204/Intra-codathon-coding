@@ -198,8 +198,27 @@ export async function POST(req: Request) {
     const evaluated = await evaluateSubmission(submission, resolvedQuestion);
 
     const qId = resolvedQuestion.id;
-    const qStartedAt = team.activeQuestionStartedAt || team.startedAt || (now - 60000);
-    const qDurationSec = Math.max(1, Math.floor((now - qStartedAt) / 1000));
+    const questionIndex = allQuestions.findIndex((q) => q.id === qId);
+    const questionNumber = questionIndex >= 0 ? questionIndex + 1 : undefined;
+
+    // Calculate this question's start time from the previous question's finishing time
+    // (or exam start time if this is the first completed question).
+    const otherSolveTimes = team.questionSolveTimes
+      ? Object.values(team.questionSolveTimes).filter((qt) => qt.questionId !== qId && (qt.endedAt || qt.submittedAt))
+      : [];
+    const lastOtherFinishedAt =
+      otherSolveTimes.length > 0
+        ? Math.max(...otherSolveTimes.map((qt) => qt.endedAt || qt.submittedAt))
+        : 0;
+    const rawStartAt = lastOtherFinishedAt > 0 ? lastOtherFinishedAt : (team.startedAt || (now - 60000));
+    const qStartedAt = rawStartAt <= now ? rawStartAt : now - 1000;
+    const isAutoSubmit = isTimeout === true || body.isAutoSubmit === true;
+    const perQMin = Number(config.timerSettings?.perQuestionMinutes || 0);
+    const perQEnabled = perQMin > 0 && config.timerSettings?.enablePerQuestionTimer !== false;
+
+    const rawQDurationSec = Math.max(1, Math.floor((now - qStartedAt) / 1000));
+    const qDurationSec =
+      isAutoSubmit && perQEnabled ? Math.min(rawQDurationSec, perQMin * 60) : rawQDurationSec;
     const qMins = Math.floor(qDurationSec / 60);
     const qSecs = qDurationSec % 60;
     const qDurationFormatted = `${qMins}m ${qSecs.toString().padStart(2, "0")}s`;
@@ -209,25 +228,26 @@ export async function POST(req: Request) {
     // Attach to evaluated submission record and persist with question info
     evaluated.questionId = qId;
     evaluated.questionTitle = resolvedQuestion.title;
+    evaluated.startTime = qStartedAt;
+    evaluated.endTime = now;
+    evaluated.timeTakenMinutes = Math.max(1, Math.floor(qDurationSec / 60));
+    evaluated.timeTakenFormatted = qDurationFormatted;
     evaluated.questionSolveTimeSeconds = qDurationSec;
     evaluated.questionSolveTimeFormatted = qDurationFormatted;
 
-    const isAutoSubmit = isTimeout === true || body.isAutoSubmit === true;
-
-    // Record individual question solve timing on team record
-    // 1. If manual submit: ONLY if all test cases passed
-    // 2. If auto-submit (time expired): if ANY test case passed, record marks and official submission!
-    const qualifiesForSubmission = allPassed || (isAutoSubmit && (evaluated.passedCount || 0) > 0);
-
-    if (qualifiesForSubmission) {
+    // Record individual question solve timing on team record whenever the question is finished
+    // (either all test cases passed, or auto-submitted on timer expiry)
+    if (allPassed || isAutoSubmit) {
       if (!team.questionSolveTimes) {
         team.questionSolveTimes = {};
       }
       team.questionSolveTimes[qId] = {
         questionId: qId,
         questionTitle: resolvedQuestion.title,
+        questionNumber,
         startedAt: qStartedAt,
         submittedAt: now,
+        endedAt: now,
         timeTakenSeconds: qDurationSec,
         timeTakenFormatted: qDurationFormatted,
         passedCount: evaluated.passedCount || 0,
@@ -236,7 +256,13 @@ export async function POST(req: Request) {
         linesOfCode: evaluated.linesOfCode || 0,
         language: langToSubmit.toUpperCase(),
       };
+    }
 
+    // 1. If manual submit: ONLY save to official submissions if all test cases passed
+    // 2. If auto-submit (time expired): if ANY test case passed, record marks and official submission!
+    const qualifiesForSubmission = allPassed || (isAutoSubmit && (evaluated.passedCount || 0) > 0);
+
+    if (qualifiesForSubmission) {
       // Save to official submissions store (Menu 12 & Menu 14 Leaderboard)
       await saveSubmissionAsync(evaluated);
     } else {
