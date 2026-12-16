@@ -96,6 +96,9 @@ export async function GET(req: Request) {
     const isEventEnded =
       config.event?.status === "ended" || (examEndTimestamp > 0 && now >= examEndTimestamp);
     const activeSessionTeamIds = new Set(activeSessions.map((s) => s.teamId));
+    const perQMin = Number(config.timerSettings?.perQuestionMinutes || 0);
+    const maxQuestionSeconds =
+      perQMin > 0 && config.timerSettings?.enablePerQuestionTimer !== false ? perQMin * 60 : 0;
 
     // Populate totalHiddenTests dynamically from Firebase for any submissions
     for (const sub of submissions) {
@@ -144,7 +147,8 @@ export async function GET(req: Request) {
 
       for (const s of combinedTimeline) {
         const qStart = prevFinishedAt <= s.submittedAt ? prevFinishedAt : s.submittedAt - 1000;
-        const qSec = Math.max(1, Math.floor((s.submittedAt - qStart) / 1000));
+        const rawQSec = Math.max(1, Math.floor((s.submittedAt - qStart) / 1000));
+        const qSec = maxQuestionSeconds > 0 ? Math.min(rawQSec, maxQuestionSeconds) : rawQSec;
         const qMins = Math.floor(qSec / 60);
         const qSecs = qSec % 60;
         const qFormatted = `${qMins}m ${qSecs.toString().padStart(2, "0")}s`;
@@ -182,6 +186,7 @@ export async function GET(req: Request) {
       activeSessionTeamIds,
       isEventEnded,
       examStartAtMs,
+      maxQuestionSeconds,
     });
 
     return NextResponse.json({

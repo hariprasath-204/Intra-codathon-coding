@@ -16,6 +16,7 @@ export interface CalculateLeaderboardInput {
   activeSessionTeamIds?: Set<string>;
   isEventEnded?: boolean;
   examStartAtMs?: number;
+  maxQuestionSeconds?: number;
 }
 
 export interface CalculateLeaderboardResult {
@@ -45,6 +46,7 @@ export function calculateLeaderboard({
   activeSessionTeamIds,
   isEventEnded = false,
   examStartAtMs = 0,
+  maxQuestionSeconds = 0,
 }: CalculateLeaderboardInput): CalculateLeaderboardResult {
   const questionTestsMap = new Map<string, { title: string; hiddenCount: number; questionNumber: number }>();
   let totalEventTestCases = 0;
@@ -156,7 +158,9 @@ export function calculateLeaderboard({
 
       const qFinishedAt = s.submittedAt;
       const qStartedAt = prevFinishedAt <= qFinishedAt ? prevFinishedAt : qFinishedAt - 1000;
-      const qDurationSec = Math.max(1, Math.floor((qFinishedAt - qStartedAt) / 1000));
+      const rawQDurationSec = Math.max(1, Math.floor((qFinishedAt - qStartedAt) / 1000));
+      const qDurationSec =
+        maxQuestionSeconds > 0 ? Math.min(rawQDurationSec, maxQuestionSeconds) : rawQDurationSec;
       const qMins = Math.floor(qDurationSec / 60);
       const qSecs = qDurationSec % 60;
       const qFormatted = `${qMins}m ${qSecs.toString().padStart(2, "0")}s`;
