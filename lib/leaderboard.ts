@@ -231,7 +231,14 @@ export function calculateLeaderboard({
     // Final Points out of 10
     const finalPointsOutOf10 = Number(((totalPassed / (totalTests || 1)) * 10).toFixed(2));
 
-    const totalFinishTimeSeconds = Math.max(1, Math.floor((endTime - startTime) / 1000));
+    const sumQuestionSeconds = questionTimings.reduce(
+      (acc, qt) => acc + (qt.timeTakenSeconds || 0),
+      0
+    );
+    const totalFinishTimeSeconds =
+      sumQuestionSeconds > 0
+        ? sumQuestionSeconds
+        : Math.max(1, Math.floor((endTime - startTime) / 1000));
     const fMins = Math.floor(totalFinishTimeSeconds / 60);
     const fSecs = totalFinishTimeSeconds % 60;
     const totalFinishTimeFormatted = `${fMins}m ${fSecs.toString().padStart(2, "0")}s`;
